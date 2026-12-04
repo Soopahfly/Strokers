@@ -1,8 +1,8 @@
-import {STEP,ROUND,newPlayer,step} from '/game.mjs';
-import {WIDTH,HEIGHT,videoFrame,rgba} from '/c64-video.mjs';
+import {STEP,ROUND,SOLO_ROUND,newPlayer,step,tickCount} from '/game.mjs';
+import {WIDTH,HEIGHT,SCENE_BYTES,createDisplay,clockMarks,rgba} from '/c64-video.mjs';
 const el = id => document.getElementById(id);
 const canvas=el('scene'), ctx=canvas.getContext('2d');
-let scene;
+let display;
 let painted='', room=null, token=null, local=null, soloFrom=0, soloTick=0, difference=0;
 let sound=null, musicOn=false, melody=0, musicAt=0;
 let tune=[];
@@ -11,7 +11,7 @@ const held=new Set();
 let touch=0, inFlight=false, pending=false, lastSync=0, failures=0, session=0, busy=false;
 const bars=Array.from({length:8},()=>el('segments').appendChild(document.createElement('i')));
 const notice = text=>{el('notice').textContent=text;el('notice').hidden=!text;};
-const direction=()=>touch || Number(held.has('a'))-Number(held.has('q'));
+const direction=()=>touch || Number(held.has('a')||held.has('arrowdown'))-Number(held.has('q')||held.has('arrowup'));
 
 async function loadGraphics(path, size) {
   const response=await fetch(path);
@@ -20,8 +20,8 @@ async function loadGraphics(path, size) {
   if(bytes.length!==size) throw new Error('The C64 artwork is incomplete.');
   return bytes;
 }
-loadGraphics('/c64-scene.bin',WIDTH*HEIGHT+189)
-  .then(data=>{scene=data;}).catch(error=>notice(error.message));
+loadGraphics('/c64-scene.bin',SCENE_BYTES)
+  .then(data=>{display=createDisplay(data);}).catch(error=>notice(error.message));
 loadGraphics('/c64-title.bin',320*40).then(data=>{
   const title=el('c64-title');
   title.getContext('2d').putImageData(new ImageData(rgba(data),320,40),0,0);
@@ -85,8 +85,9 @@ window.addEventListener('blur',released);
 document.addEventListener('visibilitychange',()=>{if(document.hidden) released();});
 for(const name of ['keydown','keyup']) window.addEventListener(name,event=>{
   const key=event.key.toLowerCase();
-  if(!['q','a'].includes(key))return;
+  if(!['q','a','arrowup','arrowdown'].includes(key))return;
   if(name==='keydown' && (event.target.closest('input,textarea')||event.ctrlKey||event.metaKey||event.altKey))return;
+  if(key.startsWith('arrow'))event.preventDefault();
   if(event.repeat)return;
   if(name==='keydown') held.add(key); else held.delete(key);
   changed();
@@ -236,7 +237,7 @@ function render(now) {
     }else if(pair&&match?.ended) {
       status=(pair.replays?'Draw. Replay this pairing. ':'Next match. ')+pair.seats.map(label).join(' vs ')+'.';
     }else if(match) {
-      elapsed=match.ended?match.tick*STEP:Date.now()+difference-match.start;
+      elapsed=match.ended?match.tick*(match.stepMs??100):Date.now()+difference-match.start;
       if(match.ended) status=(match.winner===null?'Draw.':match.winner===room.seat?'You won.':label(match.winner)+' won.')+' '+(resultText[p.result]||'');
       else if(elapsed<0) status='Round starts in '+Math.max(1,Math.ceil(-elapsed/1000));
       else if(spectator) status='Watching '+label(viewed?.seat??match.seats[0])+' · '+match.seats.map(label).join(' vs ');
@@ -247,14 +248,15 @@ function render(now) {
   }else if(local) {
     elapsed=now-soloFrom;
     if(elapsed>=0&&!p.result){
-      const until=Math.min(ROUND/STEP,Math.floor(elapsed/STEP));
+      const until=Math.min(tickCount(SOLO_ROUND),tickCount(elapsed));
       while(soloTick<until&&!p.result){step(p,direction());soloTick++;}
-      if(soloTick===ROUND/STEP&&!p.result)p.result='timeout';
+      if(soloTick===tickCount(SOLO_ROUND)&&!p.result)p.result='timeout';
     }
     if(p.result) elapsed=soloTick*STEP;
     status=p.result?resultText[p.result]:elapsed<0?'Round starts in '+Math.ceil(-elapsed/1000):'Practice round in progress.';
   }
-  const left=Math.max(0,Math.ceil((ROUND-Math.max(0,elapsed))/1000));
+  const duration=(room?ROUND:SOLO_ROUND)/1000;
+  const left=Math.max(0,Math.ceil(duration-Math.max(0,elapsed)/1000));
   el('clock').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
   if(el('status').textContent!==status)el('status').textContent=status;
   el('warning').textContent=p.warning?'PAUSE':'Steady';
@@ -268,9 +270,11 @@ function render(now) {
   el('up').classList.toggle('held',direction()===-1);
   el('down').classList.toggle('held',direction()===1);
   bars.forEach((bar,i)=>bar.classList.toggle('filled',i<p.stage));
-  const key=[p.position,p.stage,p.warning,Math.floor((90-left)*12/90)].join(':');
-  if(scene&&key!==painted){
-    ctx.putImageData(new ImageData(rgba(videoFrame(scene,{...p,seconds:left})),WIDTH,HEIGHT),0,0);
+  const roundKey=room?.match ? room.code+':'+room.match.start : soloFrom;
+  const expired=clockMarks(elapsed,duration*1000);
+  const key=[roundKey,p.position,p.stage,p.warning,p.exertion>=15,expired].join(':');
+  if(display&&key!==painted){
+    ctx.putImageData(new ImageData(rgba(display({...p,expired},roundKey)),WIDTH,HEIGHT),0,0);
     painted=key;
   }
   if(musicOn&&tune.length&&elapsed>=0&&!p.result&&(local||room?.match&&!room.match.ended)&&now>=musicAt){

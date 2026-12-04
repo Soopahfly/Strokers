@@ -18,7 +18,7 @@ Open [http://localhost:3000](http://localhost:3000). Set `PORT` to use a differe
 
 ## How to play
 
-- Use **Q** to move up and **A** to move down. You can also hold the on-screen buttons.
+- Use **Q** or **Up** to move up and **A** or **Down** to move down. You can also hold the on-screen buttons.
 - Alternate in short bursts to build progress through eight stages. Ease off when **PAUSE** appears. Too much continuous movement ends your run early, while a long pause lets progress decay.
 - Select **Sound off** to enable the C64-derived lead melody.
 
@@ -57,16 +57,18 @@ The tests cover C64 game rules, sprite rendering, cylinder growth, the room life
 | [`tournament.mjs`](tournament.mjs) | Single-elimination brackets, byes, and advancement. |
 | [`public/app.mjs`](public/app.mjs) | Browser controls, sound, and room interface. |
 | [`public/c64-video.mjs`](public/c64-video.mjs) | Native 320×200 playfield, C64 palette, PETSCII pixels, and VIC-II sprite compositing. |
-| [`graphics/extract.py`](graphics/extract.py) | Extracts the title, playfield, and sprite bytes from the original BASIC listing. |
+| [`graphics/extract.py`](graphics/extract.py) | Extracts the PETSCII title from the original BASIC listing. |
+| [`graphics/pack-playfield.py`](graphics/pack-playfield.py) | Packs screen RAM, colour RAM, and sprite data from an original C64 run. |
 | [`build.mjs`](build.mjs) and [`local.mjs`](local.mjs) | Worker bundle and local Node server. |
 
-The bundled title and playfield were extracted from the C64 listing using the uppercase/graphics character set. The browser renderer combines them with the original sprite data. To regenerate the bundled graphics, run this from the repository root with your original listing and C64 character ROM:
+The title comes from the BASIC listing. The playfield comes from a RAM capture at the start of the original game, at machine-code address `$3230`. The renderer keeps screen codes and colour cells separate, as on the C64. To regenerate these assets, run the following from the repository root with your original listing, RAM capture, and character ROM:
 
 ```sh
 python3 graphics/extract.py /path/to/STROKES2.bas.txt /path/to/chargen.bin
+python3 graphics/pack-playfield.py /path/to/gameplay-ram.bin /path/to/chargen.bin
 ```
 
-The browser round uses the 90-second limit from the Spectrum port. Room play and synchronized starts are additions for the web.
+Classic solo uses a 31-second timer, measured by running the original PAL C64 BASIC countdown and rounding to the nearest second. The twelve marks in the countdown column use the write times measured in BASIC. Movement is sampled 12 times per second, matching the C64 interrupt routine. Multiplayer keeps the 90-second online timer and adds synchronized starts.
 
 ## Credits
 

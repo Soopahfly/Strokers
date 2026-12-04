@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFile} from 'node:fs/promises';
-import {advance, newMatch, newPlayer, ROUND} from './game.mjs';
+import {advance, newMatch, newPlayer, ROUND, tickCount} from './game.mjs';
 import {roomApi} from './rooms.mjs';
 
 const roomSchema = await readFile('drizzle/0000_rooms.sql','utf8');
@@ -48,7 +48,7 @@ test('race room supports eight clients, locks the roster, and ranks the standing
   assert.equal((await send('join',guest)).status,200);
   mutate(host.code,room=>{
     room.match.start=Date.now()-ROUND;
-    room.match.tick=899;
+    room.match.tick=tickCount(ROUND)-1;
     room.players[0].game.stage=4;
     room.players[1].game.stage=5;
     room.players[2].game.stage=4;
@@ -92,7 +92,7 @@ test('five-player tournament resolves byes, replays a tied pairing and crowns a 
   function expire(winner){
     mutate(host.code,room=>{
       room.match.start=Date.now()-ROUND;
-      room.match.tick=899;
+      room.match.tick=tickCount(ROUND)-1;
       for(const player of room.players.filter(p=>room.match.seats.includes(p.seat))){
         player.game.stage=player.seat===winner?4:0;
         player.game.charge=30;
