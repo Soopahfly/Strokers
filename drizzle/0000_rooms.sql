@@ -4,4 +4,5 @@ CREATE TABLE IF NOT EXISTS rooms (
   touched INTEGER NOT NULL,
   state TEXT NOT NULL
 );
+--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS rooms_touched ON rooms(touched);

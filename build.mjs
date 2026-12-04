@@ -1,4 +1,4 @@
-import {mkdir,readFile,writeFile,copyFile,readdir} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,copyFile,cp} from 'node:fs/promises';
 import {join} from 'node:path';
 const dist=process.argv[2]||'dist';
 await Promise.all(['server','.openai','drizzle'].map(path=>mkdir(join(dist,path),{recursive:true})));
@@ -42,4 +42,4 @@ export default { async fetch(request, env) {
 }};
 `);
 await copyFile('.openai/hosting.json',join(dist,'.openai/hosting.json'));
-for (const f of await readdir('drizzle')) await copyFile(join('drizzle',f),join(dist,'drizzle',f));
+await cp('drizzle',join(dist,'drizzle'),{recursive:true});
