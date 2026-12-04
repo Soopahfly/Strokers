@@ -14,7 +14,7 @@
 </header>
 <div class="layout">
 <section class="machine" aria-label="Game">
-  <div class="screen-head"><span><i></i><span id="mode">SOLO PRACTICE</span></span><strong id="clock">00:31</strong></div>
+  <div class="screen-head"><span><i></i><span id="mode">CLASSIC SOLO</span></span><strong id="clock">00:31</strong></div>
   <div class="screen">
     <div class="playfield">
       <canvas id="scene" width="320" height="200" aria-label="Original pixel-art face, cylinder, and hand"></canvas>
@@ -22,11 +22,17 @@
     </div>
     <div class="progress"><h2>PROGRESS <span id="stage">0/8</span></h2><div id="segments" aria-hidden="true"></div><p id="warning">Ready</p></div>
   </div>
-  <div class="play-status" id="status" role="status">Start a practice round or invite a friend.</div>
+  <div class="play-status" id="status" role="status">Start a solo round or invite a friend.</div>
+  <div id="practice-guide" class="practice-guide" hidden>
+    <p id="practice-cue" aria-live="polite"></p>
+    <label for="practice-charge">Charge for next growth step</label>
+    <meter id="practice-charge" min="0" max="210" value="100"></meter>
+  </div>
   <div class="controls">
     <button id="up" class="key" type="button" aria-label="Up, Q"><kbd>Q</kbd> Move up</button>
     <button id="down" class="key" type="button" aria-label="Down, A"><kbd>A</kbd> Move down</button>
-    <button id="solo" type="button">Start practice</button>
+    <button id="solo" type="button">Classic solo</button>
+    <button id="guided" class="secondary" type="button">Guided practice</button>
   </div>
 </section>
 <aside>
@@ -42,6 +48,7 @@
         <option value="race">Free-for-all · 3–8 players</option>
         <option value="biscuit">Soggy Biscuit · 4–8 players</option>
         <option value="tournament">Tournament · 4–8 players</option>
+        <option value="bottle">Spin the Bottle · 3–8 players</option>
       </select>
       <label class="room-access"><input id="protect-room" type="checkbox"> Require an access code</label>
       <div id="create-access-field" hidden>
@@ -62,6 +69,11 @@
       <button id="invite" class="secondary" type="button">Copy invite link</button>
       <p id="room-mode-name"></p>
       <div class="players" id="players"></div>
+      <section id="bottle" hidden aria-label="Spin the Bottle">
+        <div class="bottle-dial" aria-hidden="true"><i></i></div>
+        <h2>First to <span id="bottle-target">5</span> wins</h2>
+        <p id="bottle-pair"></p>
+      </section>
       <section id="bracket" hidden aria-label="Tournament bracket"></section>
       <section id="placements" hidden aria-label="Round placements"></section>
       <button id="ready" type="button">Ready up</button>

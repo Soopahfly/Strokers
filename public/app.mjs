@@ -1,3 +1,4 @@
+import {practiceCue} from '/practice.mjs';
 import {STEP,ROUND,SOLO_ROUND,newPlayer,step,tickCount} from '/game.mjs';
 import {WIDTH,HEIGHT,SCENE_BYTES,createDisplay,clockMarks,rgba,cylinderTip,createConfetti} from '/c64-video.mjs';
 const el = id => document.getElementById(id);
@@ -5,6 +6,7 @@ const canvas=el('scene'), ctx=canvas.getContext('2d');
 const confettiContext=el('confetti').getContext('2d');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let sceneFrame, celebration, celebratedRound;
+let guided=false, guideStarted=false, practiceDirection=0;
 let display;
 let painted='', room=null, token=null, local=null, soloFrom=0, soloTick=0, difference=0;
 let sound=null, musicOn=false, melody=0, musicAt=0;
@@ -157,9 +159,18 @@ el('invite').onclick=async()=>{
   try{await navigator.clipboard.writeText(link.href);notice(room.protected?'Invite link copied. Share the access code separately.':'Invite link copied.');}
   catch{notice('Share this room code: '+room.code);}
 };
-el('solo').onclick=()=>{
-  local=newPlayer();soloFrom=performance.now()+3000;soloTick=0;held.clear();touch=0;
-};
+function startSolo(withGuide) {
+  guided=withGuide;
+  guideStarted=false;
+  practiceDirection=0;
+  local=newPlayer();
+  soloFrom=performance.now()+(guided?0:3000);
+  soloTick=0;
+  held.clear();
+  touch=0;
+}
+el('solo').onclick=()=>startSolo(false);
+el('guided').onclick=()=>startSolo(true);
 el('sound').onclick=async()=>{
   try{
     sound??=new AudioContext();
@@ -176,7 +187,7 @@ const resultText={
   'opponent-finished':'Another player finished first.',
   forfeit:'Forfeit.'
 };
-const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament'};
+const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle'};
 let playerMarkup='', bracketMarkup='', resultsMarkup='';
 const label=seat=>seat===room.seat?'You':room.players.find(p=>p.seat===seat)?.nickname||'Player '+seat;
 function sectionList(element,title,items) {
@@ -193,7 +204,8 @@ function sectionList(element,title,items) {
 }
 
 function renderRoom(match, bracket, roster, yours) {
-  const markup=JSON.stringify([room.seat,roster.map(({seat,nickname,online,ready,game})=>[seat,nickname,online,ready,game.stage])]);
+  const bottle=room.bottle;
+  const markup=JSON.stringify([room.seat,bottle?.scores,match?.seats,roster.map(({seat,nickname,online,ready,game})=>[seat,nickname,online,ready,game.stage])]);
   if(markup!==playerMarkup){
     playerMarkup=markup;
     el('players').replaceChildren(...roster.map(player=>{
@@ -202,7 +214,9 @@ function renderRoom(match, bracket, roster, yours) {
       const name=document.createElement('strong');
       name.textContent=player.seat===room.seat&&player.nickname?player.nickname+' (you)':label(player.seat);
       const value=document.createElement('span');
-      value.textContent=player.online?(player.ready?'Ready · ':'')+player.game.stage+'/8':'Disconnected';
+      const score=bottle ? (bottle.scores[player.seat]??0)+' wins' : player.game.stage+'/8';
+      const dueling=bottle&&match&&!match.ended&&match.seats.includes(player.seat);
+      value.textContent=player.online?(dueling?'Dueling · ':player.ready?'Ready · ':'')+score:'Disconnected';
       row.append(name,value);return row;
     }));
   }
@@ -211,11 +225,23 @@ function renderRoom(match, bracket, roster, yours) {
   const playing=match&&!match.ended;
   const inBracket=bracket&&!bracket.ended;
   const pair=inBracket&&bracket.current ? bracket.rounds[bracket.current.round][bracket.current.index] : null;
+  const nextSpin=bottle&&bottle.champion==null;
+  el('ready').hidden=!!nextSpin;
   el('ready').disabled=busy||playing||roster.length<room.limits.min&&!inBracket||!!yours?.ready||!!(pair&&!pair.seats.includes(room.seat));
   el('ready').textContent=yours?.ready?'Ready':pair?.replays?'Ready for replay':match?.ended&&!inBracket?'Ready for rematch':'Ready up';
   el('start-match').hidden=room.mode==='duel'||room.host!==room.seat||!!playing||!!inBracket;
-  el('start-match').disabled=busy||roster.length<room.limits.min||!roster.every(p=>p.ready&&p.online);
-  el('start-match').textContent=room.mode==='tournament'?'Start tournament':'Start match';
+  el('start-match').disabled=busy||(nextSpin
+    ? roster.filter(p=>p.online).length<room.limits.min
+    : roster.length<room.limits.min||!roster.every(p=>p.ready&&p.online));
+  el('start-match').textContent=room.mode==='bottle'?(nextSpin?'Spin again':'Spin the bottle')
+    :room.mode==='tournament'?'Start tournament':'Start match';
+
+  el('bottle').hidden=!bottle;
+  if(bottle){
+    el('bottle-target').textContent=bottle.target;
+    el('bottle-pair').textContent='Round '+bottle.round+' · '+(match?.seats.map(label).join(' vs ')||'Waiting for the spin');
+    el('bottle').classList.toggle('spinning',!!playing&&Date.now()+difference<match.start);
+  }
 
   const bracketKey=JSON.stringify([room.seat,bracket]);
   if(bracketKey!==bracketMarkup){
@@ -242,57 +268,82 @@ function renderRoom(match, bracket, roster, yours) {
 }
 
 function render(now) {
-  let p=local||newPlayer(), elapsed=0, status='Start a practice round or invite a friend.', controlsActive=true;
+  let p=local||newPlayer(), elapsed=0, status='Start a solo round or invite a friend.', controlsActive=true;
   if(room) {
     const roster=room.players.filter(player=>!player.left);
     const yours=roster.find(item=>item.seat===room.seat);
-    const {match,bracket}=room;
+    const {match,bracket,bottle}=room;
     const isContestant=match && (match.seats?.includes(room.seat) || !match.seats);
     const pair=bracket?.current&&bracket.rounds[bracket.current.round][bracket.current.index];
     const spectator=match&&!isContestant;
     const viewed=spectator?room.players.find(player=>player.seat===match.seats[0]):yours;
     p=viewed?.game||newPlayer();
     controlsActive=!!(match&&!match.ended&&isContestant&&!p.result);
-    if(bracket?.ended) {
+    if(bottle?.champion!=null) {
+      status=bottle.champion===room.seat?'You won Spin the Bottle!':label(bottle.champion)+' won Spin the Bottle.';
+    }else if(bottle&&match?.ended) {
+      status=(match.winner==null?'Draw.':label(match.winner)+' scored a point.')+' The host can spin again.';
+    }else if(bracket?.ended) {
       status=bracket.champion==null?'Tournament ended.':bracket.champion===room.seat?'You won the tournament!':label(bracket.champion)+' won the tournament.';
     }else if(pair&&match?.ended) {
       status=(pair.replays?'Draw. Replay this pairing. ':'Next match. ')+pair.seats.map(label).join(' vs ')+'.';
     }else if(match) {
       elapsed=match.ended?match.tick*(match.stepMs??100):Date.now()+difference-match.start;
       if(match.ended) status=(match.winner===null?'Draw.':match.winner===room.seat?'You won.':label(match.winner)+' won.')+' '+(resultText[p.result]||'');
-      else if(elapsed<0) status='Round starts in '+Math.max(1,Math.ceil(-elapsed/1000));
+      else if(elapsed<0) status=(bottle?'Bottle picked '+match.seats.map(label).join(' vs ')+'. ':'')+
+        'Round starts in '+Math.max(1,Math.ceil(-elapsed/1000));
       else if(spectator) status='Watching '+label(viewed?.seat??match.seats[0])+' · '+match.seats.map(label).join(' vs ');
       else if(p.result) status=(resultText[p.result]||'Round complete.')+' Waiting for the round to end.';
       else status='Round in progress.';
     }else status=roster.length<room.limits.min?'Waiting for more players to join.':'Ready up to play.';
     renderRoom(match,bracket,roster,yours);
   }else if(local) {
-    elapsed=now-soloFrom;
+    const input=direction();
+    if(guided&&!guideStarted&&input) {
+      soloFrom=now;
+      guideStarted=true;
+    }
+    elapsed=guided&&!guideStarted?0:now-soloFrom;
     if(elapsed>=0&&!p.result){
-      const until=Math.min(tickCount(SOLO_ROUND),tickCount(elapsed));
-      while(soloTick<until&&!p.result){step(p,direction());soloTick++;}
-      if(soloTick===tickCount(SOLO_ROUND)&&!p.result)p.result='timeout';
+      const until=guided?tickCount(elapsed):Math.min(tickCount(SOLO_ROUND),tickCount(elapsed));
+      if(guided&&until-soloTick>120) soloTick=until-120;
+      if(guided&&input) practiceDirection=input;
+      while(soloTick<until&&!p.result){step(p,input);soloTick++;}
+      if(!guided&&soloTick===tickCount(SOLO_ROUND)&&!p.result)p.result='timeout';
     }
     if(p.result) elapsed=soloTick*STEP;
-    status=p.result?resultText[p.result]:elapsed<0?'Round starts in '+Math.ceil(-elapsed/1000):'Practice round in progress.';
+    status=p.result?resultText[p.result]:elapsed<0?'Round starts in '+Math.ceil(-elapsed/1000)
+      :guided?'Practise the rhythm at your own pace.':'Classic round in progress.';
   }
   const duration=(room?ROUND:SOLO_ROUND)/1000;
   const left=Math.max(0,Math.ceil(duration-Math.max(0,elapsed)/1000));
-  el('clock').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+  const coaching=!room&&guided;
+  const cue=coaching&&!p.result?practiceCue(p,direction(),practiceDirection):null;
+  el('practice-guide').hidden=!coaching;
+  if(coaching){
+    const hint=cue?.text||'Select Restart guide to try again.';
+    if(el('practice-cue').textContent!==hint) el('practice-cue').textContent=hint;
+    el('practice-charge').value=p.charge;
+  }
+  el('clock').textContent=coaching?'Untimed':String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
   if(el('status').textContent!==status)el('status').textContent=status;
   el('warning').textContent=p.warning?'PAUSE':'Steady';
   el('stage').textContent=p.stage+'/8';
-  el('mode').textContent=room?modeNames[room.mode].toUpperCase():'SOLO PRACTICE';
+  el('mode').textContent=room?modeNames[room.mode].toUpperCase():coaching?'GUIDED PRACTICE':'CLASSIC SOLO';
   el('up').disabled=!controlsActive;
   el('down').disabled=!controlsActive;
   el('lobby').hidden=!!room;el('room').hidden=!room;el('solo').hidden=!!room;
-  el('solo').textContent=local?'Restart practice':'Start practice';
+  el('solo').textContent=local&&!coaching?'Restart solo':'Classic solo';
+  el('guided').hidden=!!room;
+  el('guided').textContent=coaching?'Restart guide':'Guided practice';
+  el('up').classList.toggle('suggested',cue?.key===-1);
+  el('down').classList.toggle('suggested',cue?.key===1);
   canvas.closest('.screen').classList.toggle('danger',p.warning);
   el('up').classList.toggle('held',direction()===-1);
   el('down').classList.toggle('held',direction()===1);
   bars.forEach((bar,i)=>bar.classList.toggle('filled',i<p.stage));
   const roundKey=room?.match ? room.code+':'+room.match.start : soloFrom;
-  const expired=clockMarks(elapsed,duration*1000);
+  const expired=coaching?0:clockMarks(elapsed,duration*1000);
   const key=[roundKey,p.position,p.stage,p.warning,p.exertion>=15,expired].join(':');
   if(display&&key!==painted){
     sceneFrame=display({...p,expired},roundKey);
