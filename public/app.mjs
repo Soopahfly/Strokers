@@ -1,7 +1,10 @@
 import {STEP,ROUND,SOLO_ROUND,newPlayer,step,tickCount} from '/game.mjs';
-import {WIDTH,HEIGHT,SCENE_BYTES,createDisplay,clockMarks,rgba} from '/c64-video.mjs';
+import {WIDTH,HEIGHT,SCENE_BYTES,createDisplay,clockMarks,rgba,cylinderTip,createConfetti} from '/c64-video.mjs';
 const el = id => document.getElementById(id);
 const canvas=el('scene'), ctx=canvas.getContext('2d');
+const confettiContext=el('confetti').getContext('2d');
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let sceneFrame, celebration, celebratedRound;
 let display;
 let painted='', room=null, token=null, local=null, soloFrom=0, soloTick=0, difference=0;
 let sound=null, musicOn=false, melody=0, musicAt=0;
@@ -284,7 +287,7 @@ function render(now) {
   el('down').disabled=!controlsActive;
   el('lobby').hidden=!!room;el('room').hidden=!room;el('solo').hidden=!!room;
   el('solo').textContent=local?'Restart practice':'Start practice';
-  canvas.parentElement.classList.toggle('danger',p.warning);
+  canvas.closest('.screen').classList.toggle('danger',p.warning);
   el('up').classList.toggle('held',direction()===-1);
   el('down').classList.toggle('held',direction()===1);
   bars.forEach((bar,i)=>bar.classList.toggle('filled',i<p.stage));
@@ -292,8 +295,23 @@ function render(now) {
   const expired=clockMarks(elapsed,duration*1000);
   const key=[roundKey,p.position,p.stage,p.warning,p.exertion>=15,expired].join(':');
   if(display&&key!==painted){
-    ctx.putImageData(new ImageData(rgba(display({...p,expired},roundKey)),WIDTH,HEIGHT),0,0);
+    sceneFrame=display({...p,expired},roundKey);
+    ctx.putImageData(new ImageData(rgba(sceneFrame),WIDTH,HEIGHT),0,0);
     painted=key;
+  }
+  const won=room ? room.match?.ended&&room.match.winner===room.seat : local?.result==='complete';
+  if(sceneFrame&&won&&celebratedRound!==roundKey){
+    celebratedRound=roundKey;
+    celebration={roundKey,start:now,paint:createConfetti(cylinderTip(sceneFrame))};
+  }
+  if(celebration){
+    confettiContext.clearRect(0,0,WIDTH,HEIGHT);
+    const age=now-celebration.start;
+    if(celebration.roundKey!==roundKey || age>=(reducedMotion.matches?750:1500)){
+      celebration=null;
+    }else{
+      celebration.paint(confettiContext,reducedMotion.matches?210:age,reducedMotion.matches);
+    }
   }
   if(musicOn&&tune.length&&elapsed>=0&&!p.result&&(local||room?.match&&!room.match.ended)&&now>=musicAt){
     const [pitch,duration]=tune[melody++%tune.length];

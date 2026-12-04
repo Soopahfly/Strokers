@@ -109,3 +109,41 @@ export function rgba(indexes) {
   }
   return out;
 }
+
+// Find the uppermost cylinder pixels in its eight character columns.
+export function cylinderTip(frame) {
+  for (let y=0;y<HEIGHT;y++) {
+    let left=176, right=-1;
+    for (let x=112;x<176;x++) {
+      const color=frame[y*WIDTH+x];
+      if (color===10 || color===2) {
+        left=Math.min(left,x);
+        right=x;
+      }
+    }
+    if (right>=left) return {x:(left+right)/2,y};
+  }
+  return {x:144,y:80};
+}
+
+const CONFETTI_COLORS=['#edf171','#75cec8','#a9ff9f','#c46c71','#706deb','#fff'];
+
+export function createConfetti(origin) {
+  const pieces=Array.from({length:48},(_,i)=>({
+    dx:(Math.random()-.5)*200, dy:-70-Math.random()*105,
+    delay:Math.random()*120, size:2+Math.floor(Math.random()*2),
+    color:CONFETTI_COLORS[i%CONFETTI_COLORS.length]
+  }));
+  return (ctx,elapsed,staticFrame=false)=>{
+    ctx.globalAlpha=staticFrame?1:Math.min(1,(1500-elapsed)/400);
+    for (const piece of pieces) {
+      const t=(elapsed-piece.delay)/1000;
+      if (t<0) continue;
+      const x=origin.x+piece.dx*t;
+      const y=origin.y+piece.dy*t+126*t*t;
+      ctx.fillStyle=piece.color;
+      ctx.fillRect(Math.round(x),Math.round(y),piece.size,piece.size);
+    }
+    ctx.globalAlpha=1;
+  };
+}
