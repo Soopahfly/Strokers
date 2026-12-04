@@ -30,18 +30,26 @@ api() {
 }
 
 start
+page=$(curl -fsS "$url/")
+grep -Eq 'class="version">v[0-9]+\.[0-9]+\.[0-9]+ · [0-9a-f]{8}<' <<< "$page"
 test "$(docker exec "$container" id -u)" -ne 0
 status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
   -H 'Origin: https://unrelated.example.test' -H "X-Forwarded-Host: unrelated.example.test" \
   -H 'X-Forwarded-Proto: https' -H 'Content-Type: application/json' --data '{}' "$url/api/create")
 test "$status" = 403
-host=$(api create '{"mode":"duel"}')
+host=$(api create '{"mode":"duel","accessCode":"smoke-room-passphrase","nickname":"Host"}')
 join=$(node -e 'const host=JSON.parse(process.argv[1]); process.stdout.write(JSON.stringify({code:host.code}))' "$host")
-guest=$(api join "$join")
+status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+  -H "Origin: $public_origin" -H 'Content-Type: application/json' --data "$join" "$url/api/join")
+test "$status" = 401
+guest=$(api join "$(node -e '
+  const invite=JSON.parse(process.argv[1]);
+  console.log(JSON.stringify({...invite,accessCode:"smoke-room-passphrase",nickname:"Guest"}));
+' "$join")")
 api ready "$host" >/dev/null
 api ready "$guest" | node -e '
   const result=JSON.parse(require("node:fs").readFileSync(0,"utf8"));
-  if(result.match?.seats.length!==2) process.exit(1);
+  if(result.match?.seats.length!==2 || result.players[1]?.nickname!=="Guest") process.exit(1);
 '
 docker rm -f "$container" >/dev/null
 
@@ -50,4 +58,4 @@ api sync "$host" | node -e '
   const result=JSON.parse(require("node:fs").readFileSync(0,"utf8"));
   if(result.players.length!==2 || result.match?.seats.length!==2) process.exit(1);
 '
-echo "Non-root runtime, proxy origin checks and two-player SQLite persistence passed."
+echo "Non-root runtime, proxy origin checks, protected joining and SQLite persistence passed."

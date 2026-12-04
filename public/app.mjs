@@ -1,7 +1,10 @@
 import {STEP,ROUND,SOLO_ROUND,newPlayer,step,tickCount} from '/game.mjs';
-import {WIDTH,HEIGHT,SCENE_BYTES,createDisplay,clockMarks,rgba} from '/c64-video.mjs';
+import {WIDTH,HEIGHT,SCENE_BYTES,createDisplay,clockMarks,rgba,cylinderTip,createConfetti} from '/c64-video.mjs';
 const el = id => document.getElementById(id);
 const canvas=el('scene'), ctx=canvas.getContext('2d');
+const confettiContext=el('confetti').getContext('2d');
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let sceneFrame, celebration, celebratedRound;
 let display;
 let painted='', room=null, token=null, local=null, soloFrom=0, soloTick=0, difference=0;
 let sound=null, musicOn=false, melody=0, musicAt=0;
@@ -54,6 +57,8 @@ async function joinRoom(action,data) {
     accept(await api(action,data));
     if (generation!==session) return;
     storeRoom();
+    el('create-access').value='';
+    el('join-access').value='';
     local=null;
     held.clear();touch=0;
     lastSync=0;
@@ -71,7 +76,11 @@ async function sync() {
   const generation=session;
   try {
     const value=await api('sync',{code:room.code,token,direction:direction()});
-    if(generation===session){accept(value);notice('');}
+    if(generation===session){
+      const wasReconnecting=failures>=2;
+      accept(value);
+      if(wasReconnecting) notice('');
+    }
   }catch(e) {
     if(generation===session && ++failures>=2) notice('Reconnecting… '+e.message);
   }finally{
@@ -99,14 +108,26 @@ for(const [id,value] of [['up',-1],['down',1]]) {
   button.addEventListener('keydown',event=>{if([' ','Enter'].includes(event.key)){event.preventDefault();touch=value;changed();}});
   button.addEventListener('keyup',event=>{if([' ','Enter'].includes(event.key)){event.preventDefault();touch=0;changed();}});
 }
-el('create').onclick=()=>joinRoom('create',{mode:el('room-mode').value});
+el('protect-room').onchange=()=>{
+  el('create-access-field').hidden=!el('protect-room').checked;
+};
+el('create').onclick=()=>{
+  const accessCode=el('protect-room').checked ? el('create-access').value : null;
+  if (accessCode!==null && accessCode.trim().length<8) {
+    notice('Use a room access code of at least 8 characters.');
+    el('create-access').focus();
+    return;
+  }
+  joinRoom('create',{mode:el('room-mode').value,nickname:el('nickname').value,accessCode});
+};
 el('join').onsubmit=event=>{
   event.preventDefault();
   const code=el('code').value.trim().toUpperCase();
   const saved=sessionStorage.getItem('strokes-room');
   let previous;
   try{previous=JSON.parse(saved);}catch{}
-  joinRoom('join',{code,token:previous?.code===code?previous.token:null});
+  joinRoom('join',{code,token:previous?.code===code?previous.token:null,
+    nickname:el('nickname').value,accessCode:el('join-access').value});
 };
 async function roomAction(action){
   if (!room||busy) return;
@@ -133,7 +154,7 @@ el('leave').onclick=async()=>{
 el('invite').onclick=async()=>{
   const link=new URL(location.pathname,location.origin);
   link.searchParams.set('room',room.code);
-  try{await navigator.clipboard.writeText(link.href);notice('Invite link copied.');}
+  try{await navigator.clipboard.writeText(link.href);notice(room.protected?'Invite link copied. Share the access code separately.':'Invite link copied.');}
   catch{notice('Share this room code: '+room.code);}
 };
 el('solo').onclick=()=>{
@@ -157,7 +178,7 @@ const resultText={
 };
 const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament'};
 let playerMarkup='', bracketMarkup='', resultsMarkup='';
-const label=seat=>seat===room.seat?'You':'Player '+seat;
+const label=seat=>seat===room.seat?'You':room.players.find(p=>p.seat===seat)?.nickname||'Player '+seat;
 function sectionList(element,title,items) {
   const heading=document.createElement('h2');
   heading.textContent=title;
@@ -172,21 +193,21 @@ function sectionList(element,title,items) {
 }
 
 function renderRoom(match, bracket, roster, yours) {
-  const markup=JSON.stringify([room.seat,roster.map(({seat,online,ready,game})=>[seat,online,ready,game.stage])]);
+  const markup=JSON.stringify([room.seat,roster.map(({seat,nickname,online,ready,game})=>[seat,nickname,online,ready,game.stage])]);
   if(markup!==playerMarkup){
     playerMarkup=markup;
     el('players').replaceChildren(...roster.map(player=>{
       const row=document.createElement('div');
       row.className='player';
       const name=document.createElement('strong');
-      name.textContent=label(player.seat);
+      name.textContent=player.seat===room.seat&&player.nickname?player.nickname+' (you)':label(player.seat);
       const value=document.createElement('span');
       value.textContent=player.online?(player.ready?'Ready · ':'')+player.game.stage+'/8':'Disconnected';
       row.append(name,value);return row;
     }));
   }
   el('room-code').textContent=room.code;
-  el('room-mode-name').textContent=modeNames[room.mode]+' · '+roster.length+'/'+room.limits.max+' players';
+  el('room-mode-name').textContent=modeNames[room.mode]+' · '+roster.length+'/'+room.limits.max+' players'+(room.protected?' · Access code required':'');
   const playing=match&&!match.ended;
   const inBracket=bracket&&!bracket.ended;
   const pair=inBracket&&bracket.current ? bracket.rounds[bracket.current.round][bracket.current.index] : null;
@@ -266,7 +287,7 @@ function render(now) {
   el('down').disabled=!controlsActive;
   el('lobby').hidden=!!room;el('room').hidden=!room;el('solo').hidden=!!room;
   el('solo').textContent=local?'Restart practice':'Start practice';
-  canvas.parentElement.classList.toggle('danger',p.warning);
+  canvas.closest('.screen').classList.toggle('danger',p.warning);
   el('up').classList.toggle('held',direction()===-1);
   el('down').classList.toggle('held',direction()===1);
   bars.forEach((bar,i)=>bar.classList.toggle('filled',i<p.stage));
@@ -274,8 +295,23 @@ function render(now) {
   const expired=clockMarks(elapsed,duration*1000);
   const key=[roundKey,p.position,p.stage,p.warning,p.exertion>=15,expired].join(':');
   if(display&&key!==painted){
-    ctx.putImageData(new ImageData(rgba(display({...p,expired},roundKey)),WIDTH,HEIGHT),0,0);
+    sceneFrame=display({...p,expired},roundKey);
+    ctx.putImageData(new ImageData(rgba(sceneFrame),WIDTH,HEIGHT),0,0);
     painted=key;
+  }
+  const won=room ? room.match?.ended&&room.match.winner===room.seat : local?.result==='complete';
+  if(sceneFrame&&won&&celebratedRound!==roundKey){
+    celebratedRound=roundKey;
+    celebration={roundKey,start:now,paint:createConfetti(cylinderTip(sceneFrame))};
+  }
+  if(celebration){
+    confettiContext.clearRect(0,0,WIDTH,HEIGHT);
+    const age=now-celebration.start;
+    if(celebration.roundKey!==roundKey || age>=(reducedMotion.matches?750:1500)){
+      celebration=null;
+    }else{
+      celebration.paint(confettiContext,reducedMotion.matches?210:age,reducedMotion.matches);
+    }
   }
   if(musicOn&&tune.length&&elapsed>=0&&!p.result&&(local||room?.match&&!room.match.ended)&&now>=musicAt){
     const [pitch,duration]=tune[melody++%tune.length];

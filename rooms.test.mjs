@@ -138,3 +138,50 @@ test('a tournament forfeit advances the opponent during the countdown',async()=>
   assert.equal(result.match.ended,true);
   assert.equal(result.bracket.rounds[0][0].winner,winner);
 });
+
+test('private rooms require the code, preserve nicknames, and allow token-based reconnection',async()=>{
+  const {send,mutate}=fixture();
+  const accessCode='test-room-passphrase';
+  for(const mode of ['duel','race','biscuit','tournament']){
+    const host=await send('create',null,{mode,nickname:'  Arcade Host  ',accessCode});
+    assert.equal(host.status,200);
+    assert.equal(host.protected,true);
+    assert.equal(host.players[0].nickname,'Arcade Host');
+    const invite={code:host.code};
+    assert.equal((await send('join',invite)).status,401);
+    assert.equal((await send('join',invite,{accessCode:'wrong-test-code'})).status,401);
+    const guest=await send('join',invite,{accessCode,nickname:'Runner'});
+    assert.equal(guest.status,200);
+    assert.equal(guest.players[1].nickname,'Runner');
+    assert.equal(guest.players[0].token,undefined);
+    assert(!JSON.stringify(guest).includes(accessCode));
+    mutate(host.code,room=>{
+      assert.equal(room.access.salt.length,16);
+      assert.equal(room.access.hash.length,32);
+      assert(!JSON.stringify(room).includes(accessCode));
+    });
+    const reconnect=await send('join',guest);
+    assert.equal(reconnect.status,200);
+    assert.equal(reconnect.token,guest.token);
+    assert.equal(reconnect.seat,guest.seat);
+  }
+  assert.equal((await send('create',null,{accessCode:'short'})).status,400);
+  assert.equal((await send('create',null,{nickname:'invalid\nname'})).status,400);
+});
+
+test('parallel access-code attempts are bounded and throttling expires',async()=>{
+  const {send,mutate}=fixture();
+  const host=await send('create',null,{mode:'race',accessCode:'correct-test-code'});
+  const invite={code:host.code};
+  const results=await Promise.all(Array.from({length:12},(_,i)=>
+    send('join',invite,{accessCode:'incorrect-'+i})));
+  assert.equal(results.filter(result=>result.status===401).length,10);
+  assert.equal(results.filter(result=>result.status===429).length,2);
+  assert.equal((await send('join',host)).status,200);
+  mutate(host.code,room=>{
+    assert.equal(room.players.length,1);
+    assert.equal(room.access.attempts.length,10);
+    room.access.attempts=room.access.attempts.map(time=>time-61_000);
+  });
+  assert.equal((await send('join',invite,{accessCode:'correct-test-code'})).status,200);
+});
