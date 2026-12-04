@@ -9,9 +9,45 @@ export const ROOM_MODES = {
 };
 
 const MAX_IDLE = 2 * 60 * 60 * 1000;
+const ATTEMPT_WINDOW = 60_000;
+const MAX_ATTEMPTS = 10;
+const PBKDF2_ITERATIONS = 100_000;
+const encoder = new TextEncoder();
+
+function validAccessCode(value) {
+  return typeof value === 'string' && value.trim().length >= 8 && value.length <= 64;
+}
+
+async function deriveAccessKey(code, salt) {
+  const key = await crypto.subtle.importKey('raw',encoder.encode(code),'PBKDF2',false,['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',
+    salt:new Uint8Array(salt),iterations:PBKDF2_ITERATIONS},key,256);
+  return new Uint8Array(bits);
+}
+
+async function setupAccess(code) {
+  const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
+  return {salt, hash:Array.from(await deriveAccessKey(code,salt)), attempts:[]};
+}
+
+async function matchesAccess(code, access) {
+  const hash = await deriveAccessKey(code,access.salt);
+  let mismatch = 0;
+  for(let i=0;i<hash.length;i++) mismatch |= hash[i]^access.hash[i];
+  return mismatch===0;
+}
+
+function validNickname(value) {
+  return value == null || typeof value === 'string' && value.length <= 24 && !/[\p{Cc}\p{Bidi_Control}]/u.test(value);
+}
+
+function saveRoom(db, room, revision, touched) {
+  return db.prepare('UPDATE rooms SET state = ?, touched = ?, revision = revision + 1 WHERE code = ? AND revision = ?')
+    .bind(JSON.stringify(room),touched,room.code,revision).run();
+}
 const reply = (body, status=200) => Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const fail = (message, status) => reply({error:message},status);
-const member = (seat, now) => ({ seat, token:crypto.randomUUID(), game:newPlayer(), direction:0, lease:0, seen:now, ready:false });
+const member = (seat, now, nickname) => ({ seat, nickname:nickname?.trim() || null, token:crypto.randomUUID(), game:newPlayer(), direction:0, lease:0, seen:now, ready:false });
 const roomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
 const active = room => room.players.filter(p=>!p.left);
 const running = room => room.match && !room.match.ended;
@@ -22,8 +58,8 @@ const currentPair = room => room.bracket?.current &&
 
 function snapshot(room, player, now, token, revision=0) {
   return reply({code:room.code, seat:player.seat, mode:room.mode, limits:ROOM_MODES[room.mode],
-    host:active(room)[0]?.seat, now, revision, match:room.match, bracket:room.bracket,
-    players:room.players.map(({seat,game,seen,ready,left})=>({seat,game,online:!left&&now-seen<5000,ready,left})),
+    host:active(room)[0]?.seat, protected:!!room.access, now, revision, match:room.match, bracket:room.bracket,
+    players:room.players.map(({seat,nickname,game,seen,ready,left})=>({seat,nickname,game,online:!left&&now-seen<5000,ready,left})),
     ...(token ? {token:player.token} : {})});
 }
 
@@ -95,16 +131,20 @@ export async function roomApi(request, db) {
   if (path === '/api/create') {
     const mode = data.mode ?? 'duel';
     if (!Object.hasOwn(ROOM_MODES,mode)) return fail('Choose a valid room mode.',400);
+    if (!validNickname(data.nickname)) return fail('Use a nickname of up to 24 characters.',400);
+    if (data.accessCode!=null && !validAccessCode(data.accessCode)) return fail('Use an access code of 8–64 characters.',400);
+    const access = data.accessCode==null ? null : await setupAccess(data.accessCode);
     const now = Date.now();
     await db.prepare('DELETE FROM rooms WHERE touched < ?').bind(now-MAX_IDLE).run();
-    const player = member(1,now);
-    const room = {code:roomCode(), mode, players:[player], match:null, bracket:null, nextSeat:2};
+    const player = member(1,now,data.nickname);
+    const room = {code:roomCode(), mode, players:[player], match:null, bracket:null, nextSeat:2, access};
     await db.prepare('INSERT INTO rooms VALUES (?,0,?,?)').bind(room.code,now,JSON.stringify(room)).run();
     return snapshot(room,player,now,true);
   }
   const operation = path.slice(5);
   if (!['join','sync','ready','start','leave'].includes(operation)) return fail('Unknown room action.',404);
   if (typeof data.code !== 'string' || !/^[0-9A-F]{20}$/.test(data.code)) return fail('Check the room code and try again.',400);
+  let accessVerified = false;
   for (let attempt=0;attempt<15;attempt++) {
     const row = await db.prepare('SELECT revision, touched, state FROM rooms WHERE code = ?').bind(data.code).first();
     const now = Math.max(Date.now(),row?.touched ?? 0);
@@ -118,10 +158,28 @@ export async function roomApi(request, db) {
     if (operation === 'join' && !player) {
       if (running(room) || competing(room)) return fail('The room is playing. Try again after the round or tournament.',409);
       if (active(room).length>=ROOM_MODES[room.mode].max) return fail('This room is full.',409);
+      if (!validNickname(data.nickname)) return fail('Use a nickname of up to 24 characters.',400);
+      if (room.access && !accessVerified) {
+        if (!validAccessCode(data.accessCode)) return fail('Enter the room access code.',401);
+        const recent = room.access.attempts.filter(time=>now-time<ATTEMPT_WINDOW);
+        if (recent.length>=MAX_ATTEMPTS) {
+          const seconds = Math.max(1,Math.ceil((recent[0]+ATTEMPT_WINDOW-now)/1000));
+          return Response.json({error:'Too many access-code attempts. Try again shortly.'},{
+            status:429,headers:{'Cache-Control':'no-store','Retry-After':String(seconds)}
+          });
+        }
+        room.access.attempts = [...recent,now];
+        // Reserve before hashing. A competing request must retry from the saved revision.
+        const reserved = await saveRoom(db,room,row.revision,row.touched);
+        if (!reserved.meta.changes) continue;
+        if (!await matchesAccess(data.accessCode,room.access)) return fail('Incorrect room access code.',401);
+        accessVerified=true;
+        continue;
+      }
       room.nextSeat ??= Math.max(0,...room.players.map(p=>p.seat),...(room.match?.seats??[]))+1;
       const seat = room.nextSeat++;
       room.players = active(room);
-      player = member(seat,now);
+      player = member(seat,now,data.nickname);
       room.players.push(player);
     }
     if (!player) return fail('Join this room again.',403);
@@ -159,8 +217,7 @@ export async function roomApi(request, db) {
       }
     }
     if (operation==='leave') leaveRoom(room,player);
-    const saved = await db.prepare('UPDATE rooms SET state = ?, touched = ?, revision = revision + 1 WHERE code = ? AND revision = ?')
-      .bind(JSON.stringify(room),now,data.code,row.revision).run();
+    const saved = await saveRoom(db,room,row.revision,now);
     if (saved.meta.changes) return snapshot(room,player,now,operation==='join',row.revision+1);
   }
   return fail('The room is busy. Try again in a moment.',503);

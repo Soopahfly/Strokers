@@ -14,10 +14,10 @@ See the [deployment guide](DEPLOYMENT.md) for the implemented setup.
 - The container smoke test checks non-root execution, room persistence across recreation, two-player readiness, and configured HTTPS origin validation.
 
 ## 2. Private rooms and lobby
-- Standard rooms retain existing random room identifiers. Private rooms additionally require a host-defined access code, even when joining via invite link.
-- Never put access codes in URLs or public room snapshots. Store salted password hashes using a runtime-compatible KDF; enforce server-side validation and rate limiting, including concurrent attempts. Preserve existing player tokens for authenticated reconnection.
+- Implemented optional host-defined access codes across all multiplayer modes. Invite links contain the random room ID.
+- Implemented salted PBKDF2 hashes, a per-room attempt limit with concurrent reservations, and access-code-free reconnection with the original seat token.
 - Apply to every multiplayer mode; retain two-hour inactivity expiry.
-- Pseudonymous nicknames, spectators, host kick/lock controls, rematches and mobile-friendly controls. No accounts, tracking, advertising or external service dependencies.
+- Added optional nicknames in lobbies, brackets, and standings. Remaining work includes broader spectator support and host kick/lock controls. No accounts, tracking, advertising or external service dependencies.
 - Test wrong/missing codes, correct codes, reconnects, throttling and existing standard rooms.
 
 ## 3. Game mode architecture

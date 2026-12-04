@@ -54,6 +54,8 @@ async function joinRoom(action,data) {
     accept(await api(action,data));
     if (generation!==session) return;
     storeRoom();
+    el('create-access').value='';
+    el('join-access').value='';
     local=null;
     held.clear();touch=0;
     lastSync=0;
@@ -71,7 +73,11 @@ async function sync() {
   const generation=session;
   try {
     const value=await api('sync',{code:room.code,token,direction:direction()});
-    if(generation===session){accept(value);notice('');}
+    if(generation===session){
+      const wasReconnecting=failures>=2;
+      accept(value);
+      if(wasReconnecting) notice('');
+    }
   }catch(e) {
     if(generation===session && ++failures>=2) notice('Reconnecting… '+e.message);
   }finally{
@@ -99,14 +105,26 @@ for(const [id,value] of [['up',-1],['down',1]]) {
   button.addEventListener('keydown',event=>{if([' ','Enter'].includes(event.key)){event.preventDefault();touch=value;changed();}});
   button.addEventListener('keyup',event=>{if([' ','Enter'].includes(event.key)){event.preventDefault();touch=0;changed();}});
 }
-el('create').onclick=()=>joinRoom('create',{mode:el('room-mode').value});
+el('protect-room').onchange=()=>{
+  el('create-access-field').hidden=!el('protect-room').checked;
+};
+el('create').onclick=()=>{
+  const accessCode=el('protect-room').checked ? el('create-access').value : null;
+  if (accessCode!==null && accessCode.trim().length<8) {
+    notice('Use a room access code of at least 8 characters.');
+    el('create-access').focus();
+    return;
+  }
+  joinRoom('create',{mode:el('room-mode').value,nickname:el('nickname').value,accessCode});
+};
 el('join').onsubmit=event=>{
   event.preventDefault();
   const code=el('code').value.trim().toUpperCase();
   const saved=sessionStorage.getItem('strokes-room');
   let previous;
   try{previous=JSON.parse(saved);}catch{}
-  joinRoom('join',{code,token:previous?.code===code?previous.token:null});
+  joinRoom('join',{code,token:previous?.code===code?previous.token:null,
+    nickname:el('nickname').value,accessCode:el('join-access').value});
 };
 async function roomAction(action){
   if (!room||busy) return;
@@ -133,7 +151,7 @@ el('leave').onclick=async()=>{
 el('invite').onclick=async()=>{
   const link=new URL(location.pathname,location.origin);
   link.searchParams.set('room',room.code);
-  try{await navigator.clipboard.writeText(link.href);notice('Invite link copied.');}
+  try{await navigator.clipboard.writeText(link.href);notice(room.protected?'Invite link copied. Share the access code separately.':'Invite link copied.');}
   catch{notice('Share this room code: '+room.code);}
 };
 el('solo').onclick=()=>{
@@ -157,7 +175,7 @@ const resultText={
 };
 const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament'};
 let playerMarkup='', bracketMarkup='', resultsMarkup='';
-const label=seat=>seat===room.seat?'You':'Player '+seat;
+const label=seat=>seat===room.seat?'You':room.players.find(p=>p.seat===seat)?.nickname||'Player '+seat;
 function sectionList(element,title,items) {
   const heading=document.createElement('h2');
   heading.textContent=title;
@@ -172,21 +190,21 @@ function sectionList(element,title,items) {
 }
 
 function renderRoom(match, bracket, roster, yours) {
-  const markup=JSON.stringify([room.seat,roster.map(({seat,online,ready,game})=>[seat,online,ready,game.stage])]);
+  const markup=JSON.stringify([room.seat,roster.map(({seat,nickname,online,ready,game})=>[seat,nickname,online,ready,game.stage])]);
   if(markup!==playerMarkup){
     playerMarkup=markup;
     el('players').replaceChildren(...roster.map(player=>{
       const row=document.createElement('div');
       row.className='player';
       const name=document.createElement('strong');
-      name.textContent=label(player.seat);
+      name.textContent=player.seat===room.seat&&player.nickname?player.nickname+' (you)':label(player.seat);
       const value=document.createElement('span');
       value.textContent=player.online?(player.ready?'Ready · ':'')+player.game.stage+'/8':'Disconnected';
       row.append(name,value);return row;
     }));
   }
   el('room-code').textContent=room.code;
-  el('room-mode-name').textContent=modeNames[room.mode]+' · '+roster.length+'/'+room.limits.max+' players';
+  el('room-mode-name').textContent=modeNames[room.mode]+' · '+roster.length+'/'+room.limits.max+' players'+(room.protected?' · Access code required':'');
   const playing=match&&!match.ended;
   const inBracket=bracket&&!bracket.ended;
   const pair=inBracket&&bracket.current ? bracket.rounds[bracket.current.round][bracket.current.index] : null;

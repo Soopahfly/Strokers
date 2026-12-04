@@ -39,10 +39,11 @@ Open [http://localhost:8085](http://localhost:8085). The Compose setup stores ro
 | Soggy Biscuit | 4–8 | The full 90 seconds run even after a player finishes. Finishers rank by time, then other players rank by progress. Everyone tied for last gets a biscuit badge. |
 | Tournament | 4–8 | Single-elimination bracket with byes when needed. Two players play each match while everyone else watches. Tied matches replay. |
 
-1. Pick a format and select **Create room**, then **Copy invite link**. Other players open the link and select **Join**, or enter the room code.
-2. Everyone selects **Ready up**. Head to head starts automatically. For larger rooms, the host selects **Start match** or **Start tournament** once everyone is ready.
-3. After a tournament match, the next pair selects **Ready up** to start their match. The bracket shows who advances and who is up next.
-4. After a round or tournament, players can ready up again in the same room.
+1. Enter a nickname if you want one, pick a format, and select **Create room**. For a protected room, tick **Require an access code** and enter a code of 8–64 characters.
+2. Select **Copy invite link** and share the link. For protected rooms, give players the access code separately. They enter it before selecting **Join room**. Players can also enter the room ID and access code manually. A player returning in the same browser tab can reuse their seat without re-entering the access code.
+3. Everyone selects **Ready up**. Head to head starts automatically. For larger rooms, the host selects **Start match** or **Start tournament** once everyone is ready.
+4. After a tournament match, the next pair selects **Ready up** to start their match. The bracket shows who advances and who is up next.
+5. After a round or tournament, players can ready up again in the same room.
 
 To test multiplayer locally, open the same server in separate browser profiles, or use a regular window and a private window. For remote play, every player needs access to the same running deployment. On a private ChatGPT Site, grant players Site access before sharing the room link.
 

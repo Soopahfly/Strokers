@@ -31,6 +31,8 @@
     <h1>Multiplayer</h1>
     <p>Choose a format and invite players to your room.</p>
     <div id="lobby">
+      <label for="nickname">Nickname <span>(optional)</span></label>
+      <input id="nickname" maxlength="24" autocomplete="nickname" placeholder="Player name">
       <label for="room-mode">Room format</label>
       <select id="room-mode">
         <option value="duel">Head to head · 2 players</option>
@@ -38,8 +40,19 @@
         <option value="biscuit">Soggy Biscuit · 4–8 players</option>
         <option value="tournament">Tournament · 4–8 players</option>
       </select>
+      <label class="room-access"><input id="protect-room" type="checkbox"> Require an access code</label>
+      <div id="create-access-field" hidden>
+        <label for="create-access">Room access code</label>
+        <input id="create-access" type="password" autocomplete="new-password" minlength="8" maxlength="64" placeholder="8–64 characters">
+      </div>
       <button id="create" type="button">Create room</button>
-      <form id="join"><label for="code">Have a room code?</label><div class="join"><input id="code" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Enter code" required><button class="secondary">Join</button></div></form>
+      <form id="join">
+        <label for="code">Have a room ID?</label>
+        <input id="code" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Enter room ID" required>
+        <label for="join-access">Access code <span>(if required)</span></label>
+        <input id="join-access" type="password" autocomplete="current-password" maxlength="64">
+        <button class="secondary">Join room</button>
+      </form>
     </div>
     <div id="room" hidden>
       <div class="room-code"><small>ROOM CODE</small><code id="room-code"></code></div>

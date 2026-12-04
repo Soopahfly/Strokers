@@ -67,7 +67,7 @@ PUBLIC_ORIGIN=https://strokers.example.com
 
 If the proxy shares a Docker network with the service, it can use `http://strokers:3000` directly. Serve the game at the root of a dedicated hostname and forward both the game assets and `/api/` to the same upstream. Set `PUBLIC_ORIGIN` to the exact browser-visible scheme, hostname, and port, with no path. For example, use `https://strokers.example.com:8443` if visitors use that port.
 
-The room API compares the browser's `Origin` with the configured public origin. The Node server uses `PUBLIC_ORIGIN` as its canonical origin behind the proxy. Keep credentials and access restrictions, if needed, at the reverse proxy or network layer. Room invite links provide access to a room, while the self-hosted site itself is reachable by anyone who can reach the server.
+The room API compares the browser's `Origin` with the configured public origin. The Node server uses `PUBLIC_ORIGIN` as its canonical origin behind the proxy. Keep credentials and access restrictions, if needed, at the reverse proxy or network layer. The self-hosted site is reachable by anyone who can reach the server. Hosts can require a separate access code when creating rooms.
 
 ## Update and keep room data
 
