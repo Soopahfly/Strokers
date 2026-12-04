@@ -9,7 +9,9 @@ for(const [path,type] of [
   ['public/app.mjs','text/javascript; charset=utf-8'],
   ['game.mjs','text/javascript; charset=utf-8'],
   ['public/tune.json','application/json'],
-  ['public/scene.bin','application/octet-stream']
+  ['public/c64-scene.bin','application/octet-stream'],
+  ['public/c64-title.bin','application/octet-stream'],
+  ['public/c64-video.mjs','text/javascript; charset=utf-8']
 ]) {
   const binary=path.endsWith('.bin');
   const key=path.endsWith('index.html')?'/':'/'+path.split('/').at(-1);

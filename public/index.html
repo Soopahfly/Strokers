@@ -9,14 +9,14 @@
 <body>
 <main>
 <header>
-  <div class="brand"><div class="wordmark">STROKES<span>.</span></div><p>COMMODORE 64 / ONLINE ARCADE</p></div>
+  <div class="brand"><canvas id="c64-title" width="320" height="40" aria-label="Original C64 Stroker title artwork" hidden></canvas><div class="wordmark" id="title-fallback">STROKES<span>.</span></div><p>COMMODORE 64 / ONLINE ARCADE</p></div>
   <button id="sound" class="secondary" type="button" aria-pressed="false">Sound off</button>
 </header>
 <div class="layout">
 <section class="machine" aria-label="Game">
   <div class="screen-head"><span><i></i><span id="mode">SOLO PRACTICE</span></span><strong id="clock">01:30</strong></div>
   <div class="screen">
-    <canvas id="scene" width="160" height="136" aria-label="Original pixel-art face, cylinder, and hand"></canvas>
+    <canvas id="scene" width="320" height="200" aria-label="Original pixel-art face, cylinder, and hand"></canvas>
     <div class="progress"><h2>PROGRESS <span id="stage">0/8</span></h2><div id="segments" aria-hidden="true"></div><p id="warning">Ready</p></div>
   </div>
   <div class="play-status" id="status" role="status">Start a practice round or invite a friend.</div>

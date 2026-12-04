@@ -1,9 +1,9 @@
 import {STEP,ROUND,newPlayer,step} from '/game.mjs';
+import {WIDTH,HEIGHT,videoFrame,rgba} from '/c64-video.mjs';
 const el = id => document.getElementById(id);
 const canvas=el('scene'), ctx=canvas.getContext('2d');
-const colors=[[0,0,0],[0,0,255],[255,0,0],[255,0,255],[0,255,0],[0,255,255],[255,255,0],[255,255,255]];
-const frames=[], cylinders=[];
-let artReady=false, painted='', room=null, token=null, local=null, soloFrom=0, soloTick=0, difference=0;
+let scene;
+let painted='', room=null, token=null, local=null, soloFrom=0, soloTick=0, difference=0;
 let sound=null, musicOn=false, melody=0, musicAt=0;
 let tune=[];
 fetch('/tune.json').then(r=>r.json()).then(data=>{tune=data;}).catch(()=>{});
@@ -13,29 +13,21 @@ const bars=Array.from({length:8},()=>el('segments').appendChild(document.createE
 const notice = text=>{el('notice').textContent=text;el('notice').hidden=!text;};
 const direction=()=>touch || Number(held.has('a'))-Number(held.has('q'));
 
-function bitmap(data,base,w,h) {
-  const image=new ImageData(w,h);
-  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
-    const addr=base+y*(w/8)+(x>>3);
-    const attr=data[base+w*h/8+(y>>3)*(w/8)+(x>>3)];
-    const on=data[addr]&(128>>(x&7));
-    const color=colors[on?attr&7:(attr>>3)&7];
-    const bright=attr&64?1:0.8;
-    const i=(x+y*w)*4;
-    for(let c=0;c<3;c++) image.data[i+c]=color[c]*bright;
-    image.data[i+3]=255;
-  }
-  return image;
+async function loadGraphics(path, size) {
+  const response=await fetch(path);
+  if(!response.ok) throw new Error('C64 artwork unavailable.');
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  if(bytes.length!==size) throw new Error('The C64 artwork is incomplete.');
+  return bytes;
 }
-fetch('/scene.bin').then(r=>{
-  if (!r.ok) throw new Error('Artwork unavailable.');
-  return r.arrayBuffer();
-}).then(buffer=>{
-  const data=new Uint8Array(buffer);
-  for(let i=0;i<5;i++) frames.push(bitmap(data,1728+i*3060,160,136));
-  for(let i=0;i<9;i++) cylinders.push(bitmap(data,19188+i*486,48,72));
-  artReady=true;
-}).catch(error=>notice(error.message));
+loadGraphics('/c64-scene.bin',WIDTH*HEIGHT+189)
+  .then(data=>{scene=data;}).catch(error=>notice(error.message));
+loadGraphics('/c64-title.bin',320*40).then(data=>{
+  const title=el('c64-title');
+  title.getContext('2d').putImageData(new ImageData(rgba(data),320,40),0,0);
+  title.hidden=false;
+  el('title-fallback').hidden=true;
+}).catch(()=>{});
 
 async function api(action,data={}) {
   const response=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -208,8 +200,11 @@ function render(now) {
   el('up').classList.toggle('held',direction()===-1);
   el('down').classList.toggle('held',direction()===1);
   bars.forEach((bar,i)=>bar.classList.toggle('filled',i<p.stage));
-  const key=p.position+':'+p.stage;
-  if(artReady&&key!==painted){ctx.putImageData(frames[p.position],0,0);ctx.putImageData(cylinders[p.stage],64,0);painted=key;}
+  const key=[p.position,p.stage,p.warning,Math.floor((90-left)*12/90)].join(':');
+  if(scene&&key!==painted){
+    ctx.putImageData(new ImageData(rgba(videoFrame(scene,{...p,seconds:left})),WIDTH,HEIGHT),0,0);
+    painted=key;
+  }
   if(musicOn&&tune.length&&elapsed>=0&&!p.result&&(local||room?.match&&!room.match.ended)&&now>=musicAt){
     const [pitch,duration]=tune[melody++%tune.length];
     const note=sound.createOscillator(), gain=sound.createGain(), start=sound.currentTime;
