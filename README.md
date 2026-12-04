@@ -16,6 +16,14 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). Set `PORT` to use a different port. The local room database is in memory by default. Set `STROKES_DB` to a file path, such as `./rooms.sqlite`, to keep rooms across restarts.
 
+## Run with Docker
+
+```sh
+docker compose up -d --build
+```
+
+Open [http://localhost:8085](http://localhost:8085). The Compose setup stores rooms in a persistent volume. See the [deployment guide](docs/DEPLOYMENT.md) for NAS installation, registry images, and HTTPS configuration.
+
 ## How to play
 
 - Use **Q** or **Up** to move up and **A** or **Down** to move down. You can also hold the on-screen buttons.
