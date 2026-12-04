@@ -5,7 +5,7 @@ const el = id => document.getElementById(id);
 const canvas=el('scene'), ctx=canvas.getContext('2d');
 const confettiContext=el('confetti').getContext('2d');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-let sceneFrame, celebration, celebratedRound;
+let sceneFrame, roundEffect, lastEffect;
 let guided=false, guideStarted=false, practiceDirection=0;
 let display;
 let painted='', room=null, token=null, local=null, soloFrom=0, soloTick=0, difference=0;
@@ -267,6 +267,39 @@ function renderRoom(match, bracket, roster, yours) {
   }
 }
 
+const FLAME_PIXELS=[
+  '......1......','......11.....','...1..121....','...11.121.1..',
+  '..121.12211..','..122122211..','.12222222111.','.12223322211.',
+  '1122333322111','1223343322211','112233332211.','..11222211...'
+];
+const FLAME_COLORS=['','#c46c71','#e58945','#edf171','#fff3cf'];
+
+function paintFlame(origin) {
+  return (ctx,elapsed,still)=>{
+    const time=elapsed/1000;
+    const fade=Math.max(0,Math.min(1,(1500-elapsed)/450));
+    ctx.globalAlpha=fade;
+    for(let row=0;row<FLAME_PIXELS.length;row++){
+      const sway=still?0:Math.round(Math.sin(time*16+row/3)*(12-row)/6);
+      const y=origin.y-22+row*2;
+      for(let col=0;col<FLAME_PIXELS[row].length;col++){
+        const color=FLAME_COLORS[Number(FLAME_PIXELS[row][col])];
+        if(!color) continue;
+        ctx.fillStyle=color;
+        ctx.fillRect(Math.round(origin.x)+col*2-12+sway,y,2,2);
+      }
+    }
+    ctx.fillStyle='#edf171';
+    for(let i=0;i<8;i++){
+      const age=(time+i*.07)%.62;
+      const x=origin.x+(i-3.5)*age*17;
+      const y=origin.y-8-age*(30+i%3*12);
+      ctx.fillRect(Math.round(x),Math.round(y),2,2);
+    }
+    ctx.globalAlpha=1;
+  };
+}
+
 function render(now) {
   let p=local||newPlayer(), elapsed=0, status='Start a solo round or invite a friend.', controlsActive=true;
   if(room) {
@@ -351,17 +384,21 @@ function render(now) {
     painted=key;
   }
   const won=room ? room.match?.ended&&room.match.winner===room.seat : local?.result==='complete';
-  if(sceneFrame&&won&&celebratedRound!==roundKey){
-    celebratedRound=roundKey;
-    celebration={roundKey,start:now,paint:createConfetti(cylinderTip(sceneFrame))};
+  const overheated=p.result==='too-fast'&&(!room||room.match?.seats?.includes(room.seat));
+  const effect=won?'win':overheated?'too-fast':null;
+  const effectKey=roundKey+':'+effect;
+  if(sceneFrame&&effect&&lastEffect!==effectKey){
+    lastEffect=effectKey;
+    const tip=cylinderTip(sceneFrame);
+    roundEffect={roundKey,start:now,paint:won?createConfetti(tip):paintFlame(tip)};
   }
-  if(celebration){
+  if(roundEffect){
     confettiContext.clearRect(0,0,WIDTH,HEIGHT);
-    const age=now-celebration.start;
-    if(celebration.roundKey!==roundKey || age>=(reducedMotion.matches?750:1500)){
-      celebration=null;
+    const age=now-roundEffect.start;
+    if(roundEffect.roundKey!==roundKey || age>=(reducedMotion.matches?750:1500)){
+      roundEffect=null;
     }else{
-      celebration.paint(confettiContext,reducedMotion.matches?210:age,reducedMotion.matches);
+      roundEffect.paint(confettiContext,reducedMotion.matches?210:age,reducedMotion.matches);
     }
   }
   if(musicOn&&tune.length&&elapsed>=0&&!p.result&&(local||room?.match&&!room.match.ended)&&now>=musicAt){
