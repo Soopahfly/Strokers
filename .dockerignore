@@ -1,0 +1,9 @@
+.git
+.github
+docs
+dist
+node_modules
+*.sqlite*
+**/*.sqlite*
+.env*
+**/.env*

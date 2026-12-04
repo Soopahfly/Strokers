@@ -1,14 +1,17 @@
 # Strokers development roadmap
 
-Status: proposed features, not implemented. Preserve the original C64 graphics, sound, timing and classic solo mode. Build in stages, with tests and separate implementation branches.
+Status: Docker and NAS deployment is available. The remaining sections describe proposed features. Preserve the original C64 graphics, sound, timing and classic solo mode. Build in stages, with tests and separate implementation branches.
 
 ## 1. Docker and NAS deployment
+
+See the [deployment guide](DEPLOYMENT.md) for the implemented setup.
+
 - Node.js 24 LTS, existing build script and local server, no external npm dependencies.
 - Add Dockerfile, compose.yaml, .dockerignore and deployment documentation.
 - Run as non-root, expose container port 3000 (suggested host port 8085), persist STROKES_DB=/data/rooms.sqlite in a named volume.
 - GitHub Actions: run tests, build AMD64 and ARM64 images, publish to ghcr.io/soopahfly/strokers on main updates.
 - Support Synology Container Manager, QNAP Container Station, Portainer and Ubuntu.
-- Test persistent rooms, restarts, LAN multiplayer and HTTPS reverse proxy. Existing local.mjs constructs HTTP request origins; verify forwarded HTTPS origin handling safely before public deployment.
+- The container smoke test checks non-root execution, room persistence across recreation, two-player readiness, and configured HTTPS origin validation.
 
 ## 2. Private rooms and lobby
 - Standard rooms retain existing random room identifiers. Private rooms additionally require a host-defined access code, even when joining via invite link.

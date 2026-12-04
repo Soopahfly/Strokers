@@ -1,0 +1,15 @@
+services:
+  strokers:
+    image: ghcr.io/soopahfly/strokers:${STROKES_IMAGE_TAG:-latest}
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${STROKES_BIND_ADDRESS:-0.0.0.0}:${STROKES_PORT:-8085}:3000"
+    environment:
+      STROKES_DB: /data/rooms.sqlite
+      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-}"
+    volumes:
+      - rooms:/data
+
+volumes:
+  rooms:
