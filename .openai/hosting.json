@@ -1,0 +1,8 @@
+{
+  "project_id": "appgprj_6b12dd93365481919feec8c3681db9c1",
+  "d1": {
+    "binding": "DB",
+    "migrations_dir": "drizzle"
+  },
+  "r2": null
+}

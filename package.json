@@ -1,0 +1,11 @@
+{
+  "name": "strokes-arcade",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node local.mjs",
+    "test": "node --test",
+    "build": "node build.mjs",
+    "dev": "node build.mjs && node local.mjs"
+  }
+}
