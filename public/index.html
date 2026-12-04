@@ -28,17 +28,28 @@
 </section>
 <aside>
   <section class="panel">
-    <h1>Play a friend</h1>
-    <p>Race to finish all eight stages. If time runs out, the higher stage wins.</p>
+    <h1>Multiplayer</h1>
+    <p>Choose a format and invite players to your room.</p>
     <div id="lobby">
+      <label for="room-mode">Room format</label>
+      <select id="room-mode">
+        <option value="duel">Head to head · 2 players</option>
+        <option value="race">Free-for-all · 3–8 players</option>
+        <option value="biscuit">Soggy Biscuit · 4–8 players</option>
+        <option value="tournament">Tournament · 4–8 players</option>
+      </select>
       <button id="create" type="button">Create room</button>
       <form id="join"><label for="code">Have a room code?</label><div class="join"><input id="code" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Enter code" required><button class="secondary">Join</button></div></form>
     </div>
     <div id="room" hidden>
       <div class="room-code"><small>ROOM CODE</small><code id="room-code"></code></div>
       <button id="invite" class="secondary" type="button">Copy invite link</button>
+      <p id="room-mode-name"></p>
       <div class="players" id="players"></div>
+      <section id="bracket" hidden aria-label="Tournament bracket"></section>
+      <section id="placements" hidden aria-label="Round placements"></section>
       <button id="ready" type="button">Ready up</button>
+      <button id="start-match" type="button" hidden>Start match</button>
       <button id="leave" class="secondary" type="button">Leave room</button>
     </div>
     <p id="notice" role="status" hidden></p>

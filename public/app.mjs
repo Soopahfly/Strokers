@@ -36,6 +36,7 @@ async function api(action,data={}) {
   return payload;
 }
 function accept(value) {
+  if(room?.code===value.code && room.revision>value.revision) return;
   room=value;
   token=value.token||token;
   difference=value.now-Date.now();
@@ -97,7 +98,7 @@ for(const [id,value] of [['up',-1],['down',1]]) {
   button.addEventListener('keydown',event=>{if([' ','Enter'].includes(event.key)){event.preventDefault();touch=value;changed();}});
   button.addEventListener('keyup',event=>{if([' ','Enter'].includes(event.key)){event.preventDefault();touch=0;changed();}});
 }
-el('create').onclick=()=>joinRoom('create');
+el('create').onclick=()=>joinRoom('create',{mode:el('room-mode').value});
 el('join').onsubmit=event=>{
   event.preventDefault();
   const code=el('code').value.trim().toUpperCase();
@@ -106,13 +107,15 @@ el('join').onsubmit=event=>{
   try{previous=JSON.parse(saved);}catch{}
   joinRoom('join',{code,token:previous?.code===code?previous.token:null});
 };
-el('ready').onclick=async()=>{
+async function roomAction(action){
   if (!room||busy) return;
   busy=true;
-  try{accept(await api('ready',{code:room.code,token}));notice('');}
+  try{accept(await api(action,{code:room.code,token}));notice('');}
   catch(e){notice(e.message);}
   finally{busy=false;}
-};
+}
+el('ready').onclick=()=>roomAction('ready');
+el('start-match').onclick=()=>roomAction('start');
 el('leave').onclick=async()=>{
   if(!room||busy)return;
   busy=true;
@@ -148,36 +151,99 @@ const resultText={
   complete:'Full progress!',
   'too-fast':'Too fast. Pause when the warning turns red.',
   timeout:'Time up.',
-  'opponent-finished':'Your opponent finished first.'
+  'opponent-finished':'Another player finished first.',
+  forfeit:'Forfeit.'
 };
-let playerMarkup='';
+const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament'};
+let playerMarkup='', bracketMarkup='', resultsMarkup='';
+const label=seat=>seat===room.seat?'You':'Player '+seat;
+function sectionList(element,title,items) {
+  const heading=document.createElement('h2');
+  heading.textContent=title;
+  const list=document.createElement('ul');
+  for (const {text,style} of items) {
+    const li=document.createElement('li');
+    li.textContent=text;
+    li.className=style||'';
+    list.append(li);
+  }
+  element.replaceChildren(heading,list);
+}
+
+function renderRoom(match, bracket, roster, yours) {
+  const markup=JSON.stringify([room.seat,roster.map(({seat,online,ready,game})=>[seat,online,ready,game.stage])]);
+  if(markup!==playerMarkup){
+    playerMarkup=markup;
+    el('players').replaceChildren(...roster.map(player=>{
+      const row=document.createElement('div');
+      row.className='player';
+      const name=document.createElement('strong');
+      name.textContent=label(player.seat);
+      const value=document.createElement('span');
+      value.textContent=player.online?(player.ready?'Ready · ':'')+player.game.stage+'/8':'Disconnected';
+      row.append(name,value);return row;
+    }));
+  }
+  el('room-code').textContent=room.code;
+  el('room-mode-name').textContent=modeNames[room.mode]+' · '+roster.length+'/'+room.limits.max+' players';
+  const playing=match&&!match.ended;
+  const inBracket=bracket&&!bracket.ended;
+  const pair=inBracket&&bracket.current ? bracket.rounds[bracket.current.round][bracket.current.index] : null;
+  el('ready').disabled=busy||playing||roster.length<room.limits.min&&!inBracket||!!yours?.ready||!!(pair&&!pair.seats.includes(room.seat));
+  el('ready').textContent=yours?.ready?'Ready':pair?.replays?'Ready for replay':match?.ended&&!inBracket?'Ready for rematch':'Ready up';
+  el('start-match').hidden=room.mode==='duel'||room.host!==room.seat||!!playing||!!inBracket;
+  el('start-match').disabled=busy||roster.length<room.limits.min||!roster.every(p=>p.ready&&p.online);
+  el('start-match').textContent=room.mode==='tournament'?'Start tournament':'Start match';
+
+  const bracketKey=JSON.stringify([room.seat,bracket]);
+  if(bracketKey!==bracketMarkup){
+    bracketMarkup=bracketKey;
+    el('bracket').hidden=!bracket;
+    if(bracket) sectionList(el('bracket'),'Tournament bracket',bracket.rounds.flatMap((pairs,r)=>pairs.map((p,i)=>{
+      const pairName=p.seats.filter(seat=>seat!==null).map(label).join(' vs ')||'Awaiting players';
+      const suffix=p.state==='complete'?(p.winner==null?' · Closed':p.seats.includes(null)?' · Bye':' · '+label(p.winner)+' advanced')
+        :p.state==='playing'?' · Live':p.replays?' · Replay':'';
+      return {text:'Round '+(r+1)+' · '+pairName+suffix,style:bracket.current?.round===r&&bracket.current.index===i?'current':''};
+    })));
+  }
+  const results=match?.ended?match.placements:null;
+  const resultKey=JSON.stringify([room.seat,results,match?.biscuit]);
+  if(resultKey!==resultsMarkup){
+    resultsMarkup=resultKey;
+    el('placements').hidden=!results?.length;
+    if(results?.length) sectionList(el('placements'),'Round results',results.map(p=>{
+      const biscuit=match.biscuit?.includes(p.seat);
+      const score=p.finishMs==null?p.stage+'/8':(p.finishMs/1000).toFixed(1)+'s';
+      return {text:'#'+p.rank+' '+label(p.seat)+' · '+score+(biscuit?' · Biscuit badge':''),style:biscuit?'biscuit':''};
+    }));
+  }
+}
+
 function render(now) {
-  let p=local||newPlayer(), elapsed=0, status='Start a practice round or invite a friend.';
+  let p=local||newPlayer(), elapsed=0, status='Start a practice round or invite a friend.', controlsActive=true;
   if(room) {
-    const yours=room.players.find(item=>item.seat===room.seat);
-    p=yours?.game||newPlayer();
-    const match=room.match;
-    if(match) {
-      elapsed=Date.now()+difference-match.start;
-      if(match.ended) status=(match.winner===null?'Draw.':match.winner===room.seat?'You won.':'Your opponent won.')+' '+(resultText[p.result]||'');
-      else status=elapsed<0?'Round starts in '+Math.max(1,Math.ceil(-elapsed/1000)):p.result?resultText[p.result]+' Waiting for the other player.':'Round in progress.';
-    }else status=room.players.length<2?'Waiting for your opponent to join.':'Both players must ready up.';
-    const markup=room.players.map(player=>[player.seat,player.online,player.ready,player.game.stage].join(':')).join('|');
-    if(markup!==playerMarkup){
-      playerMarkup=markup;
-      el('players').replaceChildren(...room.players.map(player=>{
-        const row=document.createElement('div');
-        row.className='player';
-        const name=document.createElement('strong');
-        name.textContent=player.seat===room.seat?'You':'Opponent';
-        const value=document.createElement('span');
-        value.textContent=player.online?(player.ready?'Ready · ':'')+player.game.stage+'/8':'Disconnected';
-        row.append(name,value);return row;
-      }));
-    }
-    el('room-code').textContent=room.code;
-    el('ready').disabled=room.players.length<2||!!(match&&!match.ended)||!!yours?.ready;
-    el('ready').textContent=yours?.ready?'Ready':match?.ended?'Ready for rematch':'Ready up';
+    const roster=room.players.filter(player=>!player.left);
+    const yours=roster.find(item=>item.seat===room.seat);
+    const {match,bracket}=room;
+    const isContestant=match && (match.seats?.includes(room.seat) || !match.seats);
+    const pair=bracket?.current&&bracket.rounds[bracket.current.round][bracket.current.index];
+    const spectator=match&&!isContestant;
+    const viewed=spectator?room.players.find(player=>player.seat===match.seats[0]):yours;
+    p=viewed?.game||newPlayer();
+    controlsActive=!!(match&&!match.ended&&isContestant&&!p.result);
+    if(bracket?.ended) {
+      status=bracket.champion==null?'Tournament ended.':bracket.champion===room.seat?'You won the tournament!':label(bracket.champion)+' won the tournament.';
+    }else if(pair&&match?.ended) {
+      status=(pair.replays?'Draw. Replay this pairing. ':'Next match. ')+pair.seats.map(label).join(' vs ')+'.';
+    }else if(match) {
+      elapsed=match.ended?match.tick*STEP:Date.now()+difference-match.start;
+      if(match.ended) status=(match.winner===null?'Draw.':match.winner===room.seat?'You won.':label(match.winner)+' won.')+' '+(resultText[p.result]||'');
+      else if(elapsed<0) status='Round starts in '+Math.max(1,Math.ceil(-elapsed/1000));
+      else if(spectator) status='Watching '+label(viewed?.seat??match.seats[0])+' · '+match.seats.map(label).join(' vs ');
+      else if(p.result) status=(resultText[p.result]||'Round complete.')+' Waiting for the round to end.';
+      else status='Round in progress.';
+    }else status=roster.length<room.limits.min?'Waiting for more players to join.':'Ready up to play.';
+    renderRoom(match,bracket,roster,yours);
   }else if(local) {
     elapsed=now-soloFrom;
     if(elapsed>=0&&!p.result){
@@ -193,7 +259,9 @@ function render(now) {
   if(el('status').textContent!==status)el('status').textContent=status;
   el('warning').textContent=p.warning?'PAUSE':'Steady';
   el('stage').textContent=p.stage+'/8';
-  el('mode').textContent=room?'HEAD TO HEAD':'SOLO PRACTICE';
+  el('mode').textContent=room?modeNames[room.mode].toUpperCase():'SOLO PRACTICE';
+  el('up').disabled=!controlsActive;
+  el('down').disabled=!controlsActive;
   el('lobby').hidden=!!room;el('room').hidden=!room;el('solo').hidden=!!room;
   el('solo').textContent=local?'Restart practice':'Start practice';
   canvas.parentElement.classList.toggle('danger',p.warning);
@@ -213,7 +281,7 @@ function render(now) {
     note.connect(gain).connect(sound.destination);note.start(start);note.stop(start+.065);
     musicAt=now+duration;
   }
-  if(room&&!inFlight&&now-lastSync>(room.match&&!room.match.ended?150:650))sync();
+  if(room&&!inFlight&&now-lastSync>(controlsActive?175:650))sync();
   requestAnimationFrame(render);
 }
 const invited=new URL(location.href).searchParams.get('room');

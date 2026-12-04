@@ -30,28 +30,52 @@ export function step(p, direction) {
   else if (p.exertion === 21) p.result = 'too-fast';
 }
 
-export function newMatch(now) {
-  return { start: now + 3000, tick: 0, winner: null, ended: false };
+export function newMatch(now, seats, mode = 'duel') {
+  return { start: now + 3000, tick: 0, winner: null, ended: false, seats, mode };
+}
+
+function compare(a, b) {
+  if (a.game.result === 'forfeit' || b.game.result === 'forfeit') {
+    return Number(a.game.result === 'forfeit') - Number(b.game.result === 'forfeit');
+  }
+  return (a.game.finishedAt ?? Infinity) === (b.game.finishedAt ?? Infinity)
+    ? b.game.stage - a.game.stage
+    : (a.game.finishedAt ?? Infinity) - (b.game.finishedAt ?? Infinity);
+}
+
+export function finish(match, players, reason) {
+  const sorted = [...players].sort(compare);
+  match.placements = sorted.map((player, i) => ({
+    seat: player.seat,
+    rank: i && compare(player, sorted[i - 1]) === 0
+      ? sorted.findIndex(other => compare(player, other) === 0) + 1 : i + 1,
+    stage: player.game.stage,
+    finishMs: player.game.finishedAt == null ? null : player.game.finishedAt * STEP
+  }));
+  match.winner = sorted.length && (sorted.length === 1 || compare(sorted[0], sorted[1]) < 0) ? sorted[0].seat : null;
+  const last = match.placements.at(-1)?.rank;
+  match.biscuit = match.mode === 'biscuit' ? match.placements.filter(p => p.rank === last).map(p => p.seat) : [];
+  for (const player of players) player.game.result ??= reason;
+  match.ended = true;
 }
 
 export function advance(room, now) {
   const match = room.match;
   if (!match || match.ended || now < match.start) return;
+  const players = match.seats ? room.players.filter(player => match.seats.includes(player.seat)) : room.players;
   const count = Math.min(ROUND / STEP, Math.floor((now - match.start) / STEP));
   while (match.tick < count) {
     match.tick++;
     const time = match.start + match.tick * STEP;
-    for (const player of room.players) {
+    for (const player of players) {
+      const wasPlaying = !player.game.result;
       step(player.game, time <= player.lease ? player.direction : 0);
+      if (wasPlaying && player.game.result === 'complete') player.game.finishedAt = match.tick;
     }
-    const completed = room.players.filter(player => player.game.result === 'complete');
-    if (completed.length || match.tick === ROUND / STEP || room.players.every(player => player.game.result)) {
-      for (const player of room.players) player.game.result ??= completed.length ? 'opponent-finished' : 'timeout';
-      const [a,b] = room.players;
-      match.winner = completed.length === 1 ? completed[0].seat :
-        completed.length === 2 || a.game.stage === b.game.stage ? null :
-        a.game.stage > b.game.stage ? a.seat : b.seat;
-      match.ended = true;
+    const complete = players.some(player => player.game.result === 'complete');
+    const finalTick = match.tick === ROUND / STEP;
+    if (finalTick || (match.mode !== 'biscuit' && (complete || players.every(player => player.game.result)))) {
+      finish(match, players, complete ? 'opponent-finished' : 'timeout');
       break;
     }
   }

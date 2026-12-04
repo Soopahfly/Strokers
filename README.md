@@ -1,6 +1,6 @@
 # Strokers
 
-Strokers is a browser port of **Stroker**, the 1983 Commodore 64 rhythm game by Magic Carpet Software. Play solo to learn the timing, or race a friend in a private two-player room.
+Strokers is a browser port of **Stroker**, the 1983 Commodore 64 rhythm game by Magic Carpet Software. Play solo to learn the timing, or create a private room for a race, party round, or tournament with up to eight players.
 
 ![The C64 playfield rendered by the browser port, showing the face, hand, cylinder, and original score panels](docs/c64-playfield.png)
 
@@ -22,14 +22,21 @@ Open [http://localhost:3000](http://localhost:3000). Set `PORT` to use a differe
 - Alternate in short bursts to build progress through eight stages. Ease off when **PAUSE** appears. Too much continuous movement ends your run early, while a long pause lets progress decay.
 - Select **Sound off** to enable the C64-derived lead melody.
 
-### Two-player rooms
+### Multiplayer rooms
 
-1. Select **Create room**, then **Copy invite link**. Your opponent can open the link and select **Join**, or enter the room code manually.
-2. Both players select **Ready up**. After a shared countdown, each player has 90 seconds to complete all eight stages.
-3. The first player to finish wins. If neither finishes, the higher final stage wins. Equal stages draw.
-4. Select **Ready for rematch** after the result to play again in the same room.
+| Format | Players | How it works |
+| --- | ---: | --- |
+| Head to head | 2 | Both players ready up. First to clear all eight stages wins. |
+| Free-for-all | 3–8 | Everyone races on one countdown. If nobody clears all eight stages, the highest stage wins. Equal results share a rank. |
+| Soggy Biscuit | 4–8 | The full 90 seconds run even after a player finishes. Finishers rank by time, then other players rank by progress. Everyone tied for last gets a biscuit badge. |
+| Tournament | 4–8 | Single-elimination bracket with byes when needed. Two players play each match while everyone else watches. Tied matches replay. |
 
-To test multiplayer locally, open the same server in two separate browser profiles, or use a regular window and a private window. For remote play, both players need access to the same running deployment. On a private ChatGPT Site, grant your opponent Site access before sharing the room link.
+1. Pick a format and select **Create room**, then **Copy invite link**. Other players open the link and select **Join**, or enter the room code.
+2. Everyone selects **Ready up**. Head to head starts automatically. For larger rooms, the host selects **Start match** or **Start tournament** once everyone is ready.
+3. After a tournament match, the next pair selects **Ready up** to start their match. The bracket shows who advances and who is up next.
+4. After a round or tournament, players can ready up again in the same room.
+
+To test multiplayer locally, open the same server in separate browser profiles, or use a regular window and a private window. For remote play, every player needs access to the same running deployment. On a private ChatGPT Site, grant players Site access before sharing the room link.
 
 ## Build and test
 
@@ -39,7 +46,7 @@ npm run build
 npm start
 ```
 
-The tests cover C64 game rules, sprite rendering, cylinder growth, and the room lifecycle. The build emits a server-backed Worker at `dist/server/index.js`. The hosted room API uses a D1 binding named `DB` with the schema in [`drizzle/0000_rooms.sql`](drizzle/0000_rooms.sql). For a hosted deployment, apply that migration and configure the binding before serving the Worker. Serve the page and room API from the same origin. GitHub Pages can serve static files, while multiplayer needs the Worker or the Node server.
+The tests cover C64 game rules, sprite rendering, cylinder growth, the room lifecycle, eight-player races, party rankings, and tournament advancement. The build emits a server-backed Worker at `dist/server/index.js`. The hosted room API uses a D1 binding named `DB` with the schema in [`drizzle/0000_rooms.sql`](drizzle/0000_rooms.sql). For a hosted deployment, apply that migration and configure the binding before serving the Worker. Serve the page and room API from the same origin. GitHub Pages can serve static files, while multiplayer needs the Worker or the Node server.
 
 ## Source guide
 
@@ -47,6 +54,7 @@ The tests cover C64 game rules, sprite rendering, cylinder growth, and the room 
 | --- | --- |
 | [`game.mjs`](game.mjs) | C64 gameplay translated from the `STROKER2` machine-code routines. Shared by solo and multiplayer. |
 | [`rooms.mjs`](rooms.mjs) | Room creation, player input, synchronized rounds, scoring, and rematches. |
+| [`tournament.mjs`](tournament.mjs) | Single-elimination brackets, byes, and advancement. |
 | [`public/app.mjs`](public/app.mjs) | Browser controls, sound, and room interface. |
 | [`public/c64-video.mjs`](public/c64-video.mjs) | Native 320×200 playfield, C64 palette, PETSCII pixels, and VIC-II sprite compositing. |
 | [`graphics/extract.py`](graphics/extract.py) | Extracts the title, playfield, and sprite bytes from the original BASIC listing. |

@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFile} from 'node:fs/promises';
+import {advance, newMatch, newPlayer, ROUND} from './game.mjs';
+import {roomApi} from './rooms.mjs';
+
+const roomSchema = await readFile('drizzle/0000_rooms.sql','utf8');
+function fixture(){
+  const sqlite=new DatabaseSync(':memory:');
+  sqlite.exec(roomSchema);
+  const db={prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...values){return {
+    first:async()=>stmt.get(...values),run:async()=>({meta:{changes:stmt.run(...values).changes}})
+  };}};}};
+  const send=async(action, player, extra={})=>{
+    const body={code:player?.code,token:player?.token,...extra};
+    const response=await roomApi(new Request('https://example.test/api/'+action,{
+      method:'POST',body:JSON.stringify(body)
+    }),db);
+    return {status:response.status,...await response.json()};
+  };
+  const fill=async(mode,count)=>{
+    const host=await send('create',null,{mode});
+    return [host,...await Promise.all(Array.from({length:count-1},()=>send('join',null,{code:host.code})))];
+  };
+  const mutate=(code,update)=>{
+    const room=JSON.parse(sqlite.prepare('SELECT state FROM rooms WHERE code=?').get(code).state);
+    update(room);
+    sqlite.prepare('UPDATE rooms SET state=? WHERE code=?').run(JSON.stringify(room),code);
+  };
+  return {send,fill,mutate};
+}
+
+test('race room supports eight clients, locks the roster, and ranks the standings',async()=>{
+  const {send,fill,mutate}=fixture();
+  const players=await fill('race',8);
+  assert(players.every(p=>p.status===200));
+  assert.equal(new Set(players.map(p=>p.seat)).size,8);
+  const [host,guest]=players;
+  assert.equal((await send('join',null,{code:host.code})).status,409);
+  assert.equal((await send('start',guest)).status,403);
+  assert.equal((await send('start',host)).status,409);
+  const readies=await Promise.all(players.map(p=>send('ready',p)));
+  assert(readies.every(p=>p.status===200));
+  const round=await send('start',host);
+  assert.equal(round.match.seats.length,8);
+  assert.equal((await send('join',null,{code:host.code})).status,409);
+  assert.equal((await send('join',guest)).status,200);
+  mutate(host.code,room=>{
+    room.match.start=Date.now()-ROUND;
+    room.match.tick=899;
+    room.players[0].game.stage=4;
+    room.players[1].game.stage=5;
+    room.players[2].game.stage=4;
+    for(const p of room.players) p.game.charge=30;
+  });
+  const result=await send('sync',host,{direction:0});
+  assert.equal(result.match.winner,guest.seat);
+  assert.deepEqual(result.match.placements.map(p=>p.rank),[1,2,2,4,4,4,4,4]);
+  assert.equal((await send('leave',guest)).players.find(p=>p.seat===guest.seat).left,true);
+});
+
+test('Soggy Biscuit stays live after a finisher and gives all tied last places a badge',()=>{
+  const players=Array.from({length:4},(_,i)=>({seat:i+1,game:newPlayer(),direction:0,lease:0}));
+  const match=newMatch(0,[1,2,3,4],'biscuit');
+  const room={players,match};
+  Object.assign(players[0].game,{stage:7,charge:209});
+  players[0].direction=1;
+  players[0].lease=10_000;
+  advance(room,match.start+100);
+  assert.equal(players[0].game.result,'complete');
+  assert.equal(match.ended,false);
+  Object.assign(players[1].game,{stage:8,result:'complete',finishedAt:25});
+  advance(room,match.start+ROUND);
+  assert.equal(match.winner,1);
+  assert.deepEqual(match.placements.map(p=>p.rank),[1,2,3,3]);
+  assert.deepEqual(match.biscuit,[3,4]);
+});
+
+test('five-player tournament resolves byes, replays a tied pairing and crowns a champion',async()=>{
+  const {send,fill,mutate}=fixture();
+  const players=await fill('tournament',5);
+  const host=players[0];
+  for(const p of players) await send('ready',p);
+  const started=await send('start',host);
+  assert.equal(started.bracket.rounds.length,3);
+  assert.equal(started.bracket.rounds[0][0].winner,1);
+  const contestants=started.match.seats.map(seat=>players.find(p=>p.seat===seat));
+  const spectator=players.find(p=>!started.match.seats.includes(p.seat));
+  assert.equal((await send('join',null,{code:host.code})).status,409);
+  assert.equal((await send('sync',spectator,{direction:1})).match.seats.length,2);
+  function expire(winner){
+    mutate(host.code,room=>{
+      room.match.start=Date.now()-ROUND;
+      room.match.tick=899;
+      for(const player of room.players.filter(p=>room.match.seats.includes(p.seat))){
+        player.game.stage=player.seat===winner?4:0;
+        player.game.charge=30;
+        player.direction=0;
+      }
+    });
+  }
+  expire(null);
+  const tie=await send('sync',spectator,{direction:0});
+  const {round,index}=tie.bracket.current;
+  assert.equal(tie.bracket.rounds[round][index].replays,1);
+  assert.equal((await send('ready',spectator)).status,409);
+  await send('ready',contestants[0]);
+  let state=await send('ready',contestants[1]);
+  let played=0;
+  while(!state.bracket.ended){
+    assert(++played<=4);
+    const winner=state.match.seats[0];
+    expire(winner);
+    state=await send('sync',host,{direction:0});
+    if(state.bracket.ended){
+      assert.equal(state.bracket.champion,winner);
+      break;
+    }
+    const next=state.bracket.current;
+    const nextPlayers=state.bracket.rounds[next.round][next.index].seats.map(seat=>players.find(p=>p.seat===seat));
+    await send('ready',nextPlayers[0]);
+    state=await send('ready',nextPlayers[1]);
+    assert.equal(state.match.ended,false);
+  }
+  assert.equal(played,4);
+});
+
+test('a tournament forfeit advances the opponent during the countdown',async()=>{
+  const {send,fill}=fixture();
+  const players=await fill('tournament',4);
+  const host=players[0];
+  for(const p of players) await send('ready',p);
+  const started=await send('start',host);
+  const [winner,withdrawn]=started.match.seats;
+  const result=await send('leave',players.find(p=>p.seat===withdrawn));
+  assert.equal(result.match.winner,winner);
+  assert.equal(result.match.ended,true);
+  assert.equal(result.bracket.rounds[0][0].winner,winner);
+});

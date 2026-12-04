@@ -1,12 +1,87 @@
-import { advance, newMatch, newPlayer } from './game.mjs';
+import { advance, finish, newMatch, newPlayer } from './game.mjs';
+import { createBracket, completePair, nextPair } from './tournament.mjs';
+
+export const ROOM_MODES = {
+  duel: { min:2, max:2 },
+  race: { min:3, max:8 },
+  biscuit: { min:4, max:8 },
+  tournament: { min:4, max:8 }
+};
+
 const MAX_IDLE = 2 * 60 * 60 * 1000;
 const reply = (body, status=200) => Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const fail = (message, status) => reply({error:message},status);
 const member = (seat, now) => ({ seat, token:crypto.randomUUID(), game:newPlayer(), direction:0, lease:0, seen:now, ready:false });
 const roomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
-function snapshot(room, player, now, token) {
-  return reply({code:room.code, seat:player.seat, now, match:room.match,
-    players:room.players.map(({seat,game,seen,ready})=>({seat,game,online:now-seen<5000,ready})), ...(token ? {token:player.token} : {})});
+const active = room => room.players.filter(p=>!p.left);
+const running = room => room.match && !room.match.ended;
+const competing = room => room.bracket && !room.bracket.ended;
+const connected = (player, now) => !player.left && now-player.seen<5000;
+const currentPair = room => room.bracket?.current &&
+  room.bracket.rounds[room.bracket.current.round][room.bracket.current.index];
+
+function snapshot(room, player, now, token, revision=0) {
+  return reply({code:room.code, seat:player.seat, mode:room.mode, limits:ROOM_MODES[room.mode],
+    host:active(room)[0]?.seat, now, revision, match:room.match, bracket:room.bracket,
+    players:room.players.map(({seat,game,seen,ready,left})=>({seat,game,online:!left&&now-seen<5000,ready,left})),
+    ...(token ? {token:player.token} : {})});
+}
+
+function reset(player) {
+  Object.assign(player,{game:newPlayer(),ready:false,direction:0,lease:0});
+}
+
+function startMatch(room, seats, now) {
+  room.match = newMatch(now,seats,room.mode);
+  for (const p of room.players) {
+    if (seats.includes(p.seat)) reset(p);
+  }
+  if (room.mode === 'tournament') currentPair(room).state = 'playing';
+}
+
+function preparePair(room) {
+  const seats = nextPair(room.bracket,new Set(active(room).map(p=>p.seat)));
+  for (const player of room.players) {
+    player.ready = false;
+    if (seats.includes(player.seat)) reset(player);
+  }
+  return seats;
+}
+
+function settleBracket(room) {
+  const match = room.match;
+  if (!competing(room) || !match?.ended || match.recorded) return;
+  const {round,index} = room.bracket.current;
+  match.recorded = true;
+  if (match.winner === null && active(room).some(p=>match.seats.includes(p.seat))) {
+    const pair = currentPair(room);
+    pair.state = 'waiting';
+    pair.replays++;
+  } else {
+    completePair(room.bracket,round,index,match.winner);
+  }
+  preparePair(room);
+}
+
+function leaveRoom(room, player) {
+  player.left = true;
+  player.ready = false;
+  if (running(room) && (!room.match.seats || room.match.seats.includes(player.seat))) {
+    const seats = room.match.seats ?? room.players.map(p=>p.seat);
+    const contestants = room.players.filter(p=>seats.includes(p.seat));
+    player.game.result ??= 'forfeit';
+    if (room.mode !== 'biscuit' && (contestants.filter(p=>!p.left).length<=1 || contestants.every(p=>p.game.result))) {
+      finish(room.match,contestants,'opponent-finished');
+    }
+    settleBracket(room);
+  } else if (competing(room) && !running(room)) {
+    preparePair(room);
+  }
+  if (!running(room) && !competing(room) && room.mode === 'duel') {
+    room.match = null;
+    room.players = active(room);
+    for (const p of room.players) reset(p);
+  }
 }
 
 export async function roomApi(request, db) {
@@ -17,51 +92,76 @@ export async function roomApi(request, db) {
   let data;
   try { data = await request.json(); } catch { return fail('Invalid room request.',400); }
   if (!data || typeof data !== 'object') return fail('Invalid room request.',400);
-  const now = Date.now();
   if (path === '/api/create') {
+    const mode = data.mode ?? 'duel';
+    if (!Object.hasOwn(ROOM_MODES,mode)) return fail('Choose a valid room mode.',400);
+    const now = Date.now();
     await db.prepare('DELETE FROM rooms WHERE touched < ?').bind(now-MAX_IDLE).run();
     const player = member(1,now);
-    const room = {code:roomCode(), players:[player], match:null};
+    const room = {code:roomCode(), mode, players:[player], match:null, bracket:null, nextSeat:2};
     await db.prepare('INSERT INTO rooms VALUES (?,0,?,?)').bind(room.code,now,JSON.stringify(room)).run();
     return snapshot(room,player,now,true);
   }
   const operation = path.slice(5);
-  if (!['join','sync','ready','leave'].includes(operation)) return fail('Unknown room action.',404);
+  if (!['join','sync','ready','start','leave'].includes(operation)) return fail('Unknown room action.',404);
   if (typeof data.code !== 'string' || !/^[0-9A-F]{20}$/.test(data.code)) return fail('Check the room code and try again.',400);
-  for (let attempt=0;attempt<10;attempt++) {
+  for (let attempt=0;attempt<15;attempt++) {
     const row = await db.prepare('SELECT revision, touched, state FROM rooms WHERE code = ?').bind(data.code).first();
+    const now = Math.max(Date.now(),row?.touched ?? 0);
     if (!row || now-row.touched>MAX_IDLE) return fail('That room has expired or does not exist.',404);
     const room = JSON.parse(row.state);
-    let player = room.players.find(p=>p.token===data.token);
+    room.mode ??= 'duel';
+    room.bracket ??= null;
+    let player = active(room).find(p=>p.token===data.token);
+    advance(room,now);
+    settleBracket(room);
     if (operation === 'join' && !player) {
-      if (room.players.length===2) return fail('This room already has two players.',409);
-      const seat = room.players.length && room.players[0].seat===1 ? 2 : 1;
+      if (running(room) || competing(room)) return fail('The room is playing. Try again after the round or tournament.',409);
+      if (active(room).length>=ROOM_MODES[room.mode].max) return fail('This room is full.',409);
+      room.nextSeat ??= Math.max(0,...room.players.map(p=>p.seat),...(room.match?.seats??[]))+1;
+      const seat = room.nextSeat++;
+      room.players = active(room);
       player = member(seat,now);
       room.players.push(player);
     }
     if (!player) return fail('Join this room again.',403);
-    advance(room,now);
-    player.seen=Math.max(player.seen,now);
+    player.seen=now;
     if (operation==='sync' && [-1,0,1].includes(data.direction)) {
       player.direction=data.direction;
       player.lease=now+750;
     }
-    if (operation==='ready' && (!room.match || room.match.ended)) {
-      if (room.players.length!==2) return fail('Wait for the second player to join.',409);
+    if (operation==='ready' && !running(room)) {
+      const pair = competing(room) ? currentPair(room).seats : null;
+      const roster = active(room).filter(p=>!pair || pair.includes(p.seat));
+      if (roster.length < (pair ? 2 : ROOM_MODES[room.mode].min)) {
+        return fail('Wait for more players to join.',409);
+      }
+      if (!roster.includes(player)) return fail('Watch this match while you wait for your turn.',409);
       player.ready=true;
-      if (room.players.every(p=>p.ready)) {
-        room.match=newMatch(now);
-        for (const p of room.players) Object.assign(p,{game:newPlayer(),ready:false,direction:0,lease:0});
+      if ((pair || room.mode==='duel') && roster.every(p=>p.ready&&connected(p,now))) {
+        startMatch(room,roster.map(p=>p.seat),now);
       }
     }
-    if (operation==='leave') {
-      room.players=room.players.filter(p=>p!==player);
-      room.match=null;
-      for (const p of room.players) Object.assign(p,{game:newPlayer(),ready:false,direction:0,lease:0});
+    if (operation==='start') {
+      const roster = active(room);
+      if (room.mode==='duel' || running(room) || competing(room)) return fail('A match is already scheduled or in progress.',409);
+      if (roster[0]!==player) return fail('Only the room host can start this mode.',403);
+      if (roster.length<ROOM_MODES[room.mode].min || roster.some(p=>!p.ready||!connected(p,now))) {
+        return fail('Wait for enough players and for everyone to ready up.',409);
+      }
+      if (room.mode==='tournament') {
+        room.bracket=createBracket(roster.map(p=>p.seat));
+        room.match=null;
+        const seats=preparePair(room);
+        startMatch(room,seats,now);
+      } else {
+        startMatch(room,roster.map(p=>p.seat),now);
+      }
     }
+    if (operation==='leave') leaveRoom(room,player);
     const saved = await db.prepare('UPDATE rooms SET state = ?, touched = ?, revision = revision + 1 WHERE code = ? AND revision = ?')
       .bind(JSON.stringify(room),now,data.code,row.revision).run();
-    if (saved.meta.changes) return snapshot(room,player,now,operation==='join');
+    if (saved.meta.changes) return snapshot(room,player,now,operation==='join',row.revision+1);
   }
   return fail('The room is busy. Try again in a moment.',503);
 }
