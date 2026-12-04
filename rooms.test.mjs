@@ -185,3 +185,49 @@ test('parallel access-code attempts are bounded and throttling expires',async()=
   });
   assert.equal((await send('join',invite,{accessCode:'correct-test-code'})).status,200);
 });
+
+test('Spin the Bottle chooses two distinct players, scores once, and crowns a winner at five',async()=>{
+  const {send,fill,mutate}=fixture();
+  const players=await fill('bottle',4);
+  const host=players[0];
+  assert(players.every(p=>p.status===200));
+  for(const p of players) await send('ready',p);
+  assert.equal((await send('start',players[1])).status,403);
+  let spin=await send('start',host);
+  assert.equal(spin.bottle.target,5);
+  let hostWins=0;
+  for(let round=1;round<=11;round++){
+    const seats=spin.match.seats;
+    assert.equal(new Set(seats).size,2);
+    assert.equal(spin.bottle.round,round);
+    const watcher=players.find(p=>!seats.includes(p.seat));
+    assert.deepEqual((await send('sync',watcher,{direction:1})).match.seats,seats);
+    assert.equal((await send('start',host)).status,409);
+    // Let the host win each of their turns. The other duels are draws.
+    const win=seats.includes(host.seat);
+    if(win)hostWins++;
+    mutate(host.code,room=>{
+      room.match.start=Date.now()-ROUND;
+      room.match.tick=tickCount(ROUND)-1;
+      for(const p of room.players.filter(p=>seats.includes(p.seat))){
+        p.game.stage=win&&p.seat===host.seat?4:1;
+        p.game.charge=30;
+      }
+    });
+    const scored=await send('sync',host);
+    assert.equal(scored.bottle.scores[host.seat]??0,hostWins);
+    assert.equal((await send('sync',watcher)).bottle.scores[host.seat]??0,hostWins);
+    if (round%2===0) assert(players.every(p=>scored.bottle.appearances[p.seat]===round/2));
+    if (hostWins===5) {
+      assert.equal(scored.bottle.champion,host.seat);
+      for(const p of players) await send('ready',p);
+      const restart=await send('start',host);
+      assert.equal(restart.bottle.champion,null);
+      assert.deepEqual(restart.bottle.scores,{});
+      assert.equal(restart.bottle.round,1);
+      return;
+    }
+    spin=await send('start',host);
+  }
+  assert.fail('The balanced selection did not give the host five turns.');
+});

@@ -31,6 +31,7 @@ The footer shows the release version and an eight-character build ID. Two deploy
 - Use **Q** or **Up** to move up and **A** or **Down** to move down. You can also hold the on-screen buttons.
 - Alternate in short bursts to build progress through eight stages. Ease off when **PAUSE** appears. Too much continuous movement ends your run early, while a long pause lets progress decay.
 - Select **Sound off** to enable the C64-derived lead melody.
+- Choose **Guided practice** for an untimed round with reverse and release cues and a meter for the next growth step. The guide waits for your first input. **Classic solo** uses the original countdown.
 
 ### Multiplayer rooms
 
@@ -40,11 +41,12 @@ The footer shows the release version and an eight-character build ID. Two deploy
 | Free-for-all | 3–8 | Everyone races on one countdown. If nobody clears all eight stages, the highest stage wins. Equal results share a rank. |
 | Soggy Biscuit | 4–8 | The full 90 seconds run even after a player finishes. Finishers rank by time, then other players rank by progress. Everyone tied for last gets a biscuit badge. |
 | Tournament | 4–8 | Single-elimination bracket with byes when needed. Two players play each match while everyone else watches. Tied matches replay. |
+| Spin the Bottle | 3–8 | The host spins to pick two players. Everyone else watches their duel. The selection favours players who have played fewer rounds. First to five wins takes the series. |
 
 1. Enter a nickname if you want one, pick a format, and select **Create room**. For a protected room, tick **Require an access code** and enter a code of 8–64 characters.
 2. Select **Copy invite link** and share the link. For protected rooms, give players the access code separately. They enter it before selecting **Join room**. Players can also enter the room ID and access code manually. A player returning in the same browser tab can reuse their seat without re-entering the access code.
 3. Everyone selects **Ready up**. Head to head starts automatically. For larger rooms, the host selects **Start match** or **Start tournament** once everyone is ready.
-4. After a tournament match, the next pair selects **Ready up** to start their match. The bracket shows who advances and who is up next.
+4. After a tournament match, the next pair selects **Ready up**. In Spin the Bottle, the host selects **Spin again** after each duel. A draw awards no point.
 5. After a round or tournament, players can ready up again in the same room.
 
 To test multiplayer locally, open the same server in separate browser profiles, or use a regular window and a private window. For remote play, every player needs access to the same running deployment. On a private ChatGPT Site, grant players Site access before sharing the room link.

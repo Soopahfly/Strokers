@@ -20,8 +20,12 @@ See the [deployment guide](DEPLOYMENT.md) for the implemented setup.
 - Added optional nicknames in lobbies, brackets, and standings. Remaining work includes broader spectator support and host kick/lock controls. No accounts, tracking, advertising or external service dependencies.
 - Test wrong/missing codes, correct codes, reconnects, throttling and existing standard rooms.
 
+Guided practice now offers an untimed round with direction cues and charge feedback using the classic game rules.
+
 ## 3. Game mode architecture
 Separate mode rules from shared gameplay and room lifecycle. Each mode defines player limits, timing, scoring, elimination, winning conditions and spectator behaviour. Keep existing Head to Head, Free-for-All, Soggy Biscuit and Tournament working unchanged.
+
+**Implemented:** Spin the Bottle with balanced random selection, spectator views, and a first-to-five score.
 
 ### Additional modes
 | Mode | Players | Proposed rules |

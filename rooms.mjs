@@ -1,11 +1,13 @@
 import { advance, finish, newMatch, newPlayer } from './game.mjs';
 import { createBracket, completePair, nextPair } from './tournament.mjs';
+import { BOTTLE_TARGET, spinBottle, settleBottle } from './bottle.mjs';
 
 export const ROOM_MODES = {
   duel: { min:2, max:2 },
   race: { min:3, max:8 },
   biscuit: { min:4, max:8 },
-  tournament: { min:4, max:8 }
+  tournament: { min:4, max:8 },
+  bottle: { min:3, max:8 }
 };
 
 const MAX_IDLE = 2 * 60 * 60 * 1000;
@@ -58,7 +60,7 @@ const currentPair = room => room.bracket?.current &&
 
 function snapshot(room, player, now, token, revision=0) {
   return reply({code:room.code, seat:player.seat, mode:room.mode, limits:ROOM_MODES[room.mode],
-    host:active(room)[0]?.seat, protected:!!room.access, now, revision, match:room.match, bracket:room.bracket,
+    host:active(room)[0]?.seat, protected:!!room.access, now, revision, match:room.match, bracket:room.bracket, bottle:room.bottle,
     players:room.players.map(({seat,nickname,game,seen,ready,left})=>({seat,nickname,game,online:!left&&now-seen<5000,ready,left})),
     ...(token ? {token:player.token} : {})});
 }
@@ -110,6 +112,7 @@ function leaveRoom(room, player) {
       finish(room.match,contestants,'opponent-finished');
     }
     settleBracket(room);
+    settleBottle(room.bottle,room.match);
   } else if (competing(room) && !running(room)) {
     preparePair(room);
   }
@@ -155,6 +158,7 @@ export async function roomApi(request, db) {
     let player = active(room).find(p=>p.token===data.token);
     advance(room,now);
     settleBracket(room);
+    settleBottle(room.bottle,room.match);
     if (operation === 'join' && !player) {
       if (running(room) || competing(room)) return fail('The room is playing. Try again after the round or tournament.',409);
       if (active(room).length>=ROOM_MODES[room.mode].max) return fail('This room is full.',409);
@@ -188,7 +192,7 @@ export async function roomApi(request, db) {
       player.direction=data.direction;
       player.lease=now+750;
     }
-    if (operation==='ready' && !running(room)) {
+    if (operation==='ready' && !running(room) && !(room.bottle&&room.bottle.champion==null)) {
       const pair = competing(room) ? currentPair(room).seats : null;
       const roster = active(room).filter(p=>!pair || pair.includes(p.seat));
       if (roster.length < (pair ? 2 : ROOM_MODES[room.mode].min)) {
@@ -204,13 +208,21 @@ export async function roomApi(request, db) {
       const roster = active(room);
       if (room.mode==='duel' || running(room) || competing(room)) return fail('A match is already scheduled or in progress.',409);
       if (roster[0]!==player) return fail('Only the room host can start this mode.',403);
-      if (roster.length<ROOM_MODES[room.mode].min || roster.some(p=>!p.ready||!connected(p,now))) {
-        return fail('Wait for enough players and for everyone to ready up.',409);
+      const continuing=room.bottle&&room.bottle.champion==null;
+      const eligible=continuing?roster.filter(p=>connected(p,now)):roster;
+      if (eligible.length<ROOM_MODES[room.mode].min) return fail('Wait for more connected players.',409);
+      if (!continuing && roster.some(p=>!p.ready||!connected(p,now))) {
+        return fail('Wait for everyone to ready up.',409);
       }
       if (room.mode==='tournament') {
         room.bracket=createBracket(roster.map(p=>p.seat));
         room.match=null;
         const seats=preparePair(room);
+        startMatch(room,seats,now);
+      } else if (room.mode==='bottle') {
+        if (!continuing) room.bottle={round:0,scores:{},appearances:{},champion:null,target:BOTTLE_TARGET};
+        const seats=spinBottle(room.bottle,eligible.map(p=>p.seat));
+        for(const p of roster) p.ready=false;
         startMatch(room,seats,now);
       } else {
         startMatch(room,roster.map(p=>p.seat),now);
