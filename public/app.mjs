@@ -5,7 +5,7 @@ const el = id => document.getElementById(id);
 const canvas=el('scene'), ctx=canvas.getContext('2d');
 const confettiContext=el('confetti').getContext('2d');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-let sceneFrame, celebration, celebratedRound;
+let sceneFrame, roundEffect, lastEffect;
 let guided=false, guideStarted=false, practiceDirection=0;
 let display;
 let painted='', room=null, token=null, local=null, soloFrom=0, soloTick=0, difference=0;
@@ -267,6 +267,64 @@ function renderRoom(match, bracket, roster, yours) {
   }
 }
 
+const FLAME_PIXELS=[
+  '......1......','......11.....','...1..121....','...11.121.1..',
+  '..121.12211..','..122122211..','.12222222111.','.12223322211.',
+  '1122333322111','1223343322211','112233332211.','..11222211...'
+];
+const FLAME_COLORS=['','#c46c71','#e58945','#edf171','#fff3cf'];
+
+function paintFlame(origin, frame) {
+  const flames=[{x:origin.x,y:origin.y}];
+  // The shaft occupies character columns 14–21 and meets the floor at row 22.
+  // Look at each band of the cylinder so the flames follow its visible width.
+  const bands=Math.ceil((172-origin.y)/14);
+  for(let band=1;band<=bands;band++){
+    const y=Math.round(origin.y+(172-origin.y)*band/bands);
+    let left=176,right=111;
+    for(let row=y-3;row<=y+3;row++){
+      for(let x=112;x<176;x++){
+        const color=frame[row*WIDTH+x];
+        if(color===2||color===10){
+          left=Math.min(left,x);
+          right=Math.max(right,x);
+        }
+      }
+    }
+    if(right-left<12){
+      left=origin.x-14;
+      right=origin.x+14;
+    }
+    const middle=(left+right)/2;
+    flames.push({x:(left+middle)/2,y},{x:(middle+right)/2,y:Math.min(172,y+4)});
+  }
+  return (ctx,elapsed,still)=>{
+    const time=elapsed/1000;
+    ctx.globalAlpha=Math.max(0,Math.min(1,(1500-elapsed)/450));
+    for(const [index,flame] of flames.entries()){
+      if(!still&&elapsed<(flame.y-origin.y)*2.1) continue;
+      for(let row=0;row<FLAME_PIXELS.length;row++){
+        const sway=still?0:Math.round(Math.sin(time*16+row/3+index)*(12-row)/6);
+        const y=flame.y-22+row*2;
+        for(let col=0;col<FLAME_PIXELS[row].length;col++){
+          const color=FLAME_COLORS[Number(FLAME_PIXELS[row][col])];
+          if(!color) continue;
+          ctx.fillStyle=color;
+          ctx.fillRect(Math.round(flame.x)+col*2-12+sway,y,2,2);
+        }
+      }
+    }
+    ctx.fillStyle='#edf171';
+    for(let i=0;i<8;i++){
+      const age=(time+i*.07)%.62;
+      const x=origin.x+(i-3.5)*age*17;
+      const y=origin.y-8-age*(30+i%3*12);
+      ctx.fillRect(Math.round(x),Math.round(y),2,2);
+    }
+    ctx.globalAlpha=1;
+  };
+}
+
 function render(now) {
   let p=local||newPlayer(), elapsed=0, status='Start a solo round or invite a friend.', controlsActive=true;
   if(room) {
@@ -351,17 +409,21 @@ function render(now) {
     painted=key;
   }
   const won=room ? room.match?.ended&&room.match.winner===room.seat : local?.result==='complete';
-  if(sceneFrame&&won&&celebratedRound!==roundKey){
-    celebratedRound=roundKey;
-    celebration={roundKey,start:now,paint:createConfetti(cylinderTip(sceneFrame))};
+  const overheated=p.result==='too-fast'&&(!room||room.match?.seats?.includes(room.seat));
+  const effect=won?'win':overheated?'too-fast':null;
+  const effectKey=roundKey+':'+effect;
+  if(sceneFrame&&effect&&lastEffect!==effectKey){
+    lastEffect=effectKey;
+    const tip=cylinderTip(sceneFrame);
+    roundEffect={roundKey,start:now,paint:won?createConfetti(tip):paintFlame(tip,sceneFrame)};
   }
-  if(celebration){
+  if(roundEffect){
     confettiContext.clearRect(0,0,WIDTH,HEIGHT);
-    const age=now-celebration.start;
-    if(celebration.roundKey!==roundKey || age>=(reducedMotion.matches?750:1500)){
-      celebration=null;
+    const age=now-roundEffect.start;
+    if(roundEffect.roundKey!==roundKey || age>=(reducedMotion.matches?750:1500)){
+      roundEffect=null;
     }else{
-      celebration.paint(confettiContext,reducedMotion.matches?210:age,reducedMotion.matches);
+      roundEffect.paint(confettiContext,reducedMotion.matches?210:age,reducedMotion.matches);
     }
   }
   if(musicOn&&tune.length&&elapsed>=0&&!p.result&&(local||room?.match&&!room.match.ended)&&now>=musicAt){
