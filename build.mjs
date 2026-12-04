@@ -1,21 +1,25 @@
 import {mkdir,readFile,writeFile,copyFile,cp} from 'node:fs/promises';
 import {join} from 'node:path';
+import {createHash} from 'node:crypto';
 const dist=process.argv[2]||'dist';
 await Promise.all(['server','.openai','drizzle'].map(path=>mkdir(join(dist,path),{recursive:true})));
 const files={};
+const scene = await readFile('public/c64-scene.bin');
+const scenePath = '/c64-scene-' + createHash('sha256').update(scene).digest('hex').slice(0,16) + '.bin';
+files[scenePath] = {type:'application/octet-stream',binary:true,body:scene.toString('base64')};
 for(const [path,type] of [
   ['public/index.html','text/html; charset=utf-8'],
   ['public/style.css','text/css; charset=utf-8'],
   ['public/app.mjs','text/javascript; charset=utf-8'],
   ['game.mjs','text/javascript; charset=utf-8'],
   ['public/tune.json','application/json'],
-  ['public/c64-scene.bin','application/octet-stream'],
   ['public/c64-title.bin','application/octet-stream'],
   ['public/c64-video.mjs','text/javascript; charset=utf-8']
 ]) {
   const binary=path.endsWith('.bin');
   const key=path.endsWith('index.html')?'/':'/'+path.split('/').at(-1);
-  files[key]={type,binary,body:(await readFile(path)).toString(binary?'base64':'utf8')};
+  const body=(await readFile(path)).toString(binary?'base64':'utf8');
+  files[key]={type,binary,body:key==='/app.mjs'?body.replace('/c64-scene.bin',scenePath):body};
 }
 const game=await readFile('game.mjs','utf8');
 const tournament=await readFile('tournament.mjs','utf8');
