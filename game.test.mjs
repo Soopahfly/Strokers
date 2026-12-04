@@ -2,21 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFile} from 'node:fs/promises';
-import {advance,newMatch,newPlayer,step} from './game.mjs';
+import {advance,newMatch,newPlayer,step,tickCount,ROUND,SOLO_ROUND} from './game.mjs';
 import {roomApi} from './rooms.mjs';
 
-test('C64 stage advances, warning, premature finish and decay',()=>{
-  const p=newPlayer();
-  for(let tick=0;tick<16;tick++) step(p,Math.floor(tick/4)%2===0?1:-1);
-  assert.equal(p.stage,1);
-  assert.equal(p.warning,true);
-  for(let tick=0;tick<5;tick++) step(p,tick<4?1:-1);
-  assert.equal(p.result,'too-fast');
-  const q={...newPlayer(),stage:2,charge:4,warning:true,exertion:16};
-  step(q,0);
-  assert.equal(q.stage,1);
-  assert.equal(q.charge,20);
-  assert.equal(q.warning,false);
+// Traces captured from the original $31F0 interrupt handler with the
+// starting register values set by BASIC line 460 and keyboard input in $CB.
+// Values are stage, position (in four-pixel steps), charge, exertion, warning, ended.
+const reference = JSON.parse(await readFile('test/fixtures/stroker-c64-traces.json','utf8'));
+for (const [name, trace] of Object.entries(reference)) {
+  test('matches the C64 binary: '+name,()=>{
+    const p=newPlayer();
+    const actual=trace.directions.map(direction=>{
+      step(p,direction);
+      return [p.stage,p.position,p.charge,p.exertion,Number(p.warning),Number(!!p.result)];
+    });
+    assert.deepEqual(actual,trace.states);
+  });
+}
+
+test('classic solo uses 372 input ticks and online rounds use 1080',()=>{
+  assert.equal(tickCount(SOLO_ROUND),372);
+  assert.equal(tickCount(SOLO_ROUND-1),371);
+  assert.equal(tickCount(ROUND),1080);
+  assert.equal(tickCount(ROUND,100),900);
 });
 
 test('C64 cadence can reach all eight stages',()=>{
@@ -54,7 +62,7 @@ test('two players join, ready, sync, finish and rematch',async()=>{
   room.match=newMatch(100);
   room.players[0].game.stage=3;
   room.players[0].game.charge=250;
-  room.match.tick=899;
+  room.match.tick=tickCount(ROUND)-1;
   advance(room,room.match.start+90000);
   assert.equal(room.match.winner,1);
   assert.equal(room.match.ended,true);
@@ -62,7 +70,7 @@ test('two players join, ready, sync, finish and rematch',async()=>{
   await send('ready',one);
   const [,rematch]=await send('ready',two);
   assert.equal(rematch.match.ended,false);
-  assert.equal(rematch.players[0].game.stage,0);
+  assert.equal(rematch.players[0].game.stage,1);
   await send('leave',two);
   const [,after]=await send('sync',one,{direction:0});
   assert.equal(after.players.length,1);

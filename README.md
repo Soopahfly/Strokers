@@ -18,7 +18,7 @@ Open [http://localhost:3000](http://localhost:3000). Set `PORT` to use a differe
 
 ## How to play
 
-- Use **Q** to move up and **A** to move down. You can also hold the on-screen buttons.
+- Use **Q** or **Up** to move up and **A** or **Down** to move down. You can also hold the on-screen buttons.
 - Alternate in short bursts to build progress through eight stages. Ease off when **PAUSE** appears. Too much continuous movement ends your run early, while a long pause lets progress decay.
 - Select **Sound off** to enable the C64-derived lead melody.
 
@@ -66,7 +66,7 @@ The bundled title and playfield were extracted from the C64 listing using the up
 python3 graphics/extract.py /path/to/STROKES2.bas.txt /path/to/chargen.bin
 ```
 
-The browser round uses the 90-second limit from the Spectrum port. Room play and synchronized starts are additions for the web.
+Classic solo uses a 31-second timer, measured by running the original PAL C64 BASIC countdown and rounding to the nearest second. Movement is sampled 12 times per second, matching the C64 interrupt routine. Multiplayer keeps the 90-second online timer and adds synchronized starts.
 
 ## Credits
 

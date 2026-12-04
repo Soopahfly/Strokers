@@ -10,15 +10,22 @@ const SPRITES = [
   [174,202,0,2,1],[124,154,1,2,1],[120,171,2,1,1],[105,177,2,2,2]
 ];
 const PAGE = WIDTH*HEIGHT;
-export function videoFrame(asset,{position=0,stage=0,warning=false,seconds=90}={}) {
+export function videoFrame(asset,{position=1,stage=1,warning=false,seconds=90,duration=90}={}) {
   const characters=asset.slice(0,PAGE);
   // $3000 copies the next character row into columns 14–21, rows 2–19.
   // The original color RAM is fixed while screen RAM moves.
-  for(let level=0;level<stage;level++) for(let y=16;y<160;y++){
-    const x=y*WIDTH+112;
-    for(let i=x;i<x+64;i++){
-      characters[i]=characters[i+8*WIDTH] ? (y<144?10:7) : 0;
+  const recolor = (y, source) => {
+    const x = y * WIDTH + 112;
+    for (let i = x; i < x + 64; i++) {
+      characters[i] = characters[i + source * WIDTH] ? (y < 144 ? 10 : 7) : 0;
     }
+  };
+  for (let level = 1; level < stage; level++) {
+    for (let y = 16; y < 160; y++) recolor(y, 8);
+  }
+  // $3036 performs the reverse copy when the charge runs out.
+  if (stage === 0) {
+    for (let y = 167; y >= 16; y--) recolor(y, -8);
   }
   if(warning) {
     for(let y=16;y<HEIGHT;y++) {
@@ -27,7 +34,7 @@ export function videoFrame(asset,{position=0,stage=0,warning=false,seconds=90}={
     }
   }
   // The C64 time column fills downward as time elapses.
-  const expired=Math.min(12,Math.max(0,Math.floor((90-seconds)*12/90)));
+  const expired=Math.min(12,Math.max(0,Math.floor((duration-seconds)*12/duration)));
   for(let row=0;row<expired;row++) for(let y=88+8*row;y<96+8*row;y++){
     for(let x=288;x<296;x++) if(characters[y*WIDTH+x]) characters[y*WIDTH+x]=2;
   }
@@ -39,7 +46,7 @@ export function videoFrame(asset,{position=0,stage=0,warning=false,seconds=90}={
       const byte=asset[PAGE+number*63+row*3+(col>>3)];
       if(!(byte&(128>>(col&7)))) continue;
       for(let j=0;j<sy;j++) for(let k=0;k<sx;k++){
-        const u=x-24+col*sx+k, v=y-50+row*sy+j+4*position;
+        const u=x-24+col*sx+k, v=y-50+row*sy+j+4*(position-1);
         if(u<0||u>=WIDTH||v<0||v>=HEIGHT) continue;
         const address=v*WIDTH+u;
         if(i<6||!characters[address]) frame[address]=9;

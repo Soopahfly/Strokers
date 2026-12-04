@@ -1,4 +1,4 @@
-import {STEP,ROUND,newPlayer,step} from '/game.mjs';
+import {STEP,ROUND,SOLO_ROUND,newPlayer,step,tickCount} from '/game.mjs';
 import {WIDTH,HEIGHT,videoFrame,rgba} from '/c64-video.mjs';
 const el = id => document.getElementById(id);
 const canvas=el('scene'), ctx=canvas.getContext('2d');
@@ -11,7 +11,7 @@ const held=new Set();
 let touch=0, inFlight=false, pending=false, lastSync=0, failures=0, session=0, busy=false;
 const bars=Array.from({length:8},()=>el('segments').appendChild(document.createElement('i')));
 const notice = text=>{el('notice').textContent=text;el('notice').hidden=!text;};
-const direction=()=>touch || Number(held.has('a'))-Number(held.has('q'));
+const direction=()=>touch || Number(held.has('a')||held.has('arrowdown'))-Number(held.has('q')||held.has('arrowup'));
 
 async function loadGraphics(path, size) {
   const response=await fetch(path);
@@ -85,8 +85,9 @@ window.addEventListener('blur',released);
 document.addEventListener('visibilitychange',()=>{if(document.hidden) released();});
 for(const name of ['keydown','keyup']) window.addEventListener(name,event=>{
   const key=event.key.toLowerCase();
-  if(!['q','a'].includes(key))return;
+  if(!['q','a','arrowup','arrowdown'].includes(key))return;
   if(name==='keydown' && (event.target.closest('input,textarea')||event.ctrlKey||event.metaKey||event.altKey))return;
+  if(key.startsWith('arrow'))event.preventDefault();
   if(event.repeat)return;
   if(name==='keydown') held.add(key); else held.delete(key);
   changed();
@@ -236,7 +237,7 @@ function render(now) {
     }else if(pair&&match?.ended) {
       status=(pair.replays?'Draw. Replay this pairing. ':'Next match. ')+pair.seats.map(label).join(' vs ')+'.';
     }else if(match) {
-      elapsed=match.ended?match.tick*STEP:Date.now()+difference-match.start;
+      elapsed=match.ended?match.tick*(match.stepMs??100):Date.now()+difference-match.start;
       if(match.ended) status=(match.winner===null?'Draw.':match.winner===room.seat?'You won.':label(match.winner)+' won.')+' '+(resultText[p.result]||'');
       else if(elapsed<0) status='Round starts in '+Math.max(1,Math.ceil(-elapsed/1000));
       else if(spectator) status='Watching '+label(viewed?.seat??match.seats[0])+' · '+match.seats.map(label).join(' vs ');
@@ -247,14 +248,15 @@ function render(now) {
   }else if(local) {
     elapsed=now-soloFrom;
     if(elapsed>=0&&!p.result){
-      const until=Math.min(ROUND/STEP,Math.floor(elapsed/STEP));
+      const until=Math.min(tickCount(SOLO_ROUND),tickCount(elapsed));
       while(soloTick<until&&!p.result){step(p,direction());soloTick++;}
-      if(soloTick===ROUND/STEP&&!p.result)p.result='timeout';
+      if(soloTick===tickCount(SOLO_ROUND)&&!p.result)p.result='timeout';
     }
     if(p.result) elapsed=soloTick*STEP;
     status=p.result?resultText[p.result]:elapsed<0?'Round starts in '+Math.ceil(-elapsed/1000):'Practice round in progress.';
   }
-  const left=Math.max(0,Math.ceil((ROUND-Math.max(0,elapsed))/1000));
+  const duration=(room?ROUND:SOLO_ROUND)/1000;
+  const left=Math.max(0,Math.ceil(duration-Math.max(0,elapsed)/1000));
   el('clock').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
   if(el('status').textContent!==status)el('status').textContent=status;
   el('warning').textContent=p.warning?'PAUSE':'Steady';
@@ -268,9 +270,9 @@ function render(now) {
   el('up').classList.toggle('held',direction()===-1);
   el('down').classList.toggle('held',direction()===1);
   bars.forEach((bar,i)=>bar.classList.toggle('filled',i<p.stage));
-  const key=[p.position,p.stage,p.warning,Math.floor((90-left)*12/90)].join(':');
+  const key=[p.position,p.stage,p.warning,Math.floor((duration-left)*12/duration)].join(':');
   if(scene&&key!==painted){
-    ctx.putImageData(new ImageData(rgba(videoFrame(scene,{...p,seconds:left})),WIDTH,HEIGHT),0,0);
+    ctx.putImageData(new ImageData(rgba(videoFrame(scene,{...p,seconds:left,duration})),WIDTH,HEIGHT),0,0);
     painted=key;
   }
   if(musicOn&&tune.length&&elapsed>=0&&!p.result&&(local||room?.match&&!room.match.ended)&&now>=musicAt){
