@@ -1,4 +1,4 @@
-"""Extract PETSCII pixels and the VIC sprite bytes from the original BASIC listing.
+"""Extract the PETSCII title from the original BASIC listing.
 
 Usage: python3 graphics/extract.py STROKES2.bas.txt chargen.bin
 Requires the uppercase/graphics C64 character set at the start of chargen.bin.
@@ -82,21 +82,6 @@ def pixels(screen, start_row=0, rows=25):
                 if bits & (128>>k):
                     output[offset+k] = color
     return output
-
-sprites = bytearray()
-for line in src:
-    match = re.fullmatch(r'(\d+) DATA(.*)',line)
-    if match and 580 <= int(match[1]) <= 900:
-        sprites.extend(map(int,match[2].split(',')))
-if len(sprites)!=189:
-    raise ValueError("Expected three 63-byte C64 sprites")
-
-scene = draw_listing({*range(250,441,10),1150,1160,1170})
-for row in range(2,18):
-    for col in range(14,22):
-        scene[row*40+col] = (scene[row*40+col][0],10)
-scene[959] = (75,3) # POKE 1983,75 and POKE 56255,3.
-Path('public/c64-scene.bin').write_bytes(pixels(scene)+sprites)
 
 title = draw_listing({*range(140,181,10)}, initial_color=10)
 Path('public/c64-title.bin').write_bytes(pixels(title,0,5))

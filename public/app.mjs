@@ -1,8 +1,8 @@
 import {STEP,ROUND,SOLO_ROUND,newPlayer,step,tickCount} from '/game.mjs';
-import {WIDTH,HEIGHT,videoFrame,rgba} from '/c64-video.mjs';
+import {WIDTH,HEIGHT,SCENE_BYTES,createDisplay,clockMarks,rgba} from '/c64-video.mjs';
 const el = id => document.getElementById(id);
 const canvas=el('scene'), ctx=canvas.getContext('2d');
-let scene;
+let display;
 let painted='', room=null, token=null, local=null, soloFrom=0, soloTick=0, difference=0;
 let sound=null, musicOn=false, melody=0, musicAt=0;
 let tune=[];
@@ -20,8 +20,8 @@ async function loadGraphics(path, size) {
   if(bytes.length!==size) throw new Error('The C64 artwork is incomplete.');
   return bytes;
 }
-loadGraphics('/c64-scene.bin',WIDTH*HEIGHT+189)
-  .then(data=>{scene=data;}).catch(error=>notice(error.message));
+loadGraphics('/c64-scene.bin',SCENE_BYTES)
+  .then(data=>{display=createDisplay(data);}).catch(error=>notice(error.message));
 loadGraphics('/c64-title.bin',320*40).then(data=>{
   const title=el('c64-title');
   title.getContext('2d').putImageData(new ImageData(rgba(data),320,40),0,0);
@@ -270,9 +270,11 @@ function render(now) {
   el('up').classList.toggle('held',direction()===-1);
   el('down').classList.toggle('held',direction()===1);
   bars.forEach((bar,i)=>bar.classList.toggle('filled',i<p.stage));
-  const key=[p.position,p.stage,p.warning,Math.floor((duration-left)*12/duration)].join(':');
-  if(scene&&key!==painted){
-    ctx.putImageData(new ImageData(rgba(videoFrame(scene,{...p,seconds:left,duration})),WIDTH,HEIGHT),0,0);
+  const roundKey=room?.match ? room.code+':'+room.match.start : soloFrom;
+  const expired=clockMarks(elapsed,duration*1000);
+  const key=[roundKey,p.position,p.stage,p.warning,p.exertion>=15,expired].join(':');
+  if(display&&key!==painted){
+    ctx.putImageData(new ImageData(rgba(display({...p,expired},roundKey)),WIDTH,HEIGHT),0,0);
     painted=key;
   }
   if(musicOn&&tune.length&&elapsed>=0&&!p.result&&(local||room?.match&&!room.match.ended)&&now>=musicAt){

@@ -1,49 +1,94 @@
 export const WIDTH = 320;
 export const HEIGHT = 200;
+export const SCENE_BYTES = 1000 * 2 + 256 * 8 + 189;
 export const PALETTE = [
   0x000000,0xffffff,0x813338,0x75cec8,0x8e3c97,0x56ac4d,0x2e2c9b,0xedf171,
   0x8e5029,0x553800,0xc46c71,0x4a4a4a,0x7b7b7b,0xa9ff9f,0x706deb,0xb2b2b2
 ];
-// VIC-II X/Y registers, sprite offsets and expansion flags from BASIC 1000–1050.
+// VIC-II register values at the start of a round in the original BASIC.
 const SPRITES = [
   [104,153,2,1,2],[173,160,0,2,1],[174,175,0,2,1],[173,188,0,2,1],
   [174,202,0,2,1],[124,154,1,2,1],[120,171,2,1,1],[105,177,2,2,2]
 ];
-const PAGE = WIDTH*HEIGHT;
-export function videoFrame(asset,{position=1,stage=1,warning=false,seconds=90,duration=90}={}) {
-  const characters=asset.slice(0,PAGE);
-  // $3000 copies the next character row into columns 14–21, rows 2–19.
-  // The original color RAM is fixed while screen RAM moves.
-  const recolor = (y, source) => {
-    const x = y * WIDTH + 112;
-    for (let i = x; i < x + 64; i++) {
-      characters[i] = characters[i + source * WIDTH] ? (y < 144 ? 10 : 7) : 0;
-    }
-  };
-  for (let level = 1; level < stage; level++) {
-    for (let y = 16; y < 160; y++) recolor(y, 8);
-  }
-  // $3036 performs the reverse copy when the charge runs out.
-  if (stage === 0) {
-    for (let y = 167; y >= 16; y--) recolor(y, -8);
-  }
-  if(warning) {
-    for(let y=16;y<HEIGHT;y++) {
-      const left=y<160?112:80, right=y<160?176:216;
-      for(let x=left;x<right;x++) if(characters[y*WIDTH+x]) characters[y*WIDTH+x]=2;
-    }
-  }
-  // The C64 time column fills downward as time elapses.
-  const expired=Math.min(12,Math.max(0,Math.floor((duration-seconds)*12/duration)));
-  for(let row=0;row<expired;row++) for(let y=88+8*row;y<96+8*row;y++){
-    for(let x=288;x<296;x++) if(characters[y*WIDTH+x]) characters[y*WIDTH+x]=2;
-  }
+const CELLS = 1000;
+const CHARSET = CELLS * 2;
+const SPRITE_DATA = CHARSET + 256 * 8;
+// The twelve screen writes measured in BASIC line 1640 on the original PAL run.
+const CLOCK_WRITES = [2560,5142,7722,10300,12984,15557,18132,20696,23249,25826,28400,30972];
+export const clockMarks = (elapsed, duration) =>
+  CLOCK_WRITES.filter(time=>elapsed >= time * duration / 31000).length;
 
+// $3000 scrolls screen codes up, $3036 scrolls them down. Color RAM is separate.
+function shift(screen, grows) {
+  if (grows) {
+    for (let row=2;row<20;row++) {
+      const start=row*40+14;
+      screen.copyWithin(start,start+40,start+48);
+    }
+  } else {
+    for (let row=20;row>=2;row--) {
+      const start=row*40+14;
+      screen.copyWithin(start,start-40,start-32);
+    }
+  }
+}
+
+function paintWarning(screen, colors, warning) {
+  const color = warning ? 2 : 10;
+  for(let row=2;row<20;row++) colors.fill(color,row*40+14,row*40+22);
+  for(let row=20;row<25;row++) colors.fill(color,row*40+15,row*40+31);
+  const [eye1,eye2,mouth]=warning?[0xEC,0xFB,0xD1]:[0xFC,0xFE,0xAD];
+  screen[0xA3]=eye1;
+  screen[0xA5]=eye2;
+  screen[0xF4]=mouth;
+}
+
+export function createDisplay(asset) {
+  let screen=asset.slice(0,CELLS), stage=1, roundKey, recolored=false;
+  return (game={}, key=null) => {
+    const {position=1,stage:nextStage=1,warning=false,exertion=0,seconds=90,duration=90,expired}=game;
+    if(key!==roundKey) {
+      screen=asset.slice(0,CELLS);
+      stage=1;
+      recolored=false;
+      roundKey=key;
+    }
+    while(stage!==nextStage) {
+      const grows=stage<nextStage;
+      shift(screen,grows);
+      stage+=grows?1:-1;
+    }
+    const chars=screen.slice();
+    const colors=asset.slice(CELLS,CHARSET);
+    recolored ||= warning || exertion>=15;
+    if(recolored) paintWarning(chars,colors,warning);
+
+    // BASIC line 1640 writes screen code 58 to the next cell of the clock.
+    const ticks=expired??Math.min(12,Math.max(0,Math.floor((duration-seconds)*12/duration)));
+    for(let i=0;i<ticks;i++) chars[476+i*40]=58;
+    return draw(asset,chars,colors,position);
+  };
+}
+
+export const videoFrame = (asset,game) => createDisplay(asset)(game);
+
+function draw(asset, chars, colors, position) {
+  const characters=new Uint8Array(WIDTH*HEIGHT);
+  for(let cell=0;cell<CELLS;cell++){
+    const x=(cell%40)*8, y=Math.floor(cell/40)*8;
+    const glyph=CHARSET+8*chars[cell], color=colors[cell];
+    for(let row=0;row<8;row++){
+      const byte=asset[glyph+row];
+      for(let col=0;col<8;col++) {
+        if(byte&(128>>col)) characters[(y+row)*WIDTH+x+col]=color;
+      }
+    }
+  }
   const frame=characters.slice();
   for(let i=SPRITES.length-1;i>=0;i--){
     const [x,y,number,sx,sy]=SPRITES[i];
     for(let row=0;row<21;row++) for(let col=0;col<24;col++){
-      const byte=asset[PAGE+number*63+row*3+(col>>3)];
+      const byte=asset[SPRITE_DATA+number*63+row*3+(col>>3)];
       if(!(byte&(128>>(col&7)))) continue;
       for(let j=0;j<sy;j++) for(let k=0;k<sx;k++){
         const u=x-24+col*sx+k, v=y-50+row*sy+j+4*(position-1);
