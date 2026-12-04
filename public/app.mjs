@@ -274,19 +274,44 @@ const FLAME_PIXELS=[
 ];
 const FLAME_COLORS=['','#c46c71','#e58945','#edf171','#fff3cf'];
 
-function paintFlame(origin) {
+function paintFlame(origin, frame) {
+  const flames=[{x:origin.x,y:origin.y}];
+  // The shaft occupies character columns 14–21 and meets the floor at row 22.
+  // Look at each band of the cylinder so the flames follow its visible width.
+  const bands=Math.ceil((172-origin.y)/14);
+  for(let band=1;band<=bands;band++){
+    const y=Math.round(origin.y+(172-origin.y)*band/bands);
+    let left=176,right=111;
+    for(let row=y-3;row<=y+3;row++){
+      for(let x=112;x<176;x++){
+        const color=frame[row*WIDTH+x];
+        if(color===2||color===10){
+          left=Math.min(left,x);
+          right=Math.max(right,x);
+        }
+      }
+    }
+    if(right-left<12){
+      left=origin.x-14;
+      right=origin.x+14;
+    }
+    const middle=(left+right)/2;
+    flames.push({x:(left+middle)/2,y},{x:(middle+right)/2,y:Math.min(172,y+4)});
+  }
   return (ctx,elapsed,still)=>{
     const time=elapsed/1000;
-    const fade=Math.max(0,Math.min(1,(1500-elapsed)/450));
-    ctx.globalAlpha=fade;
-    for(let row=0;row<FLAME_PIXELS.length;row++){
-      const sway=still?0:Math.round(Math.sin(time*16+row/3)*(12-row)/6);
-      const y=origin.y-22+row*2;
-      for(let col=0;col<FLAME_PIXELS[row].length;col++){
-        const color=FLAME_COLORS[Number(FLAME_PIXELS[row][col])];
-        if(!color) continue;
-        ctx.fillStyle=color;
-        ctx.fillRect(Math.round(origin.x)+col*2-12+sway,y,2,2);
+    ctx.globalAlpha=Math.max(0,Math.min(1,(1500-elapsed)/450));
+    for(const [index,flame] of flames.entries()){
+      if(!still&&elapsed<(flame.y-origin.y)*2.1) continue;
+      for(let row=0;row<FLAME_PIXELS.length;row++){
+        const sway=still?0:Math.round(Math.sin(time*16+row/3+index)*(12-row)/6);
+        const y=flame.y-22+row*2;
+        for(let col=0;col<FLAME_PIXELS[row].length;col++){
+          const color=FLAME_COLORS[Number(FLAME_PIXELS[row][col])];
+          if(!color) continue;
+          ctx.fillStyle=color;
+          ctx.fillRect(Math.round(flame.x)+col*2-12+sway,y,2,2);
+        }
       }
     }
     ctx.fillStyle='#edf171';
@@ -390,7 +415,7 @@ function render(now) {
   if(sceneFrame&&effect&&lastEffect!==effectKey){
     lastEffect=effectKey;
     const tip=cylinderTip(sceneFrame);
-    roundEffect={roundKey,start:now,paint:won?createConfetti(tip):paintFlame(tip)};
+    roundEffect={roundKey,start:now,paint:won?createConfetti(tip):paintFlame(tip,sceneFrame)};
   }
   if(roundEffect){
     confettiContext.clearRect(0,0,WIDTH,HEIGHT);
