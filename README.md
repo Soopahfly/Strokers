@@ -24,6 +24,8 @@ docker compose up -d --build
 
 Open [http://localhost:8085](http://localhost:8085). The Compose setup stores rooms in a persistent volume. See the [deployment guide](docs/DEPLOYMENT.md) for NAS installation, registry images, and HTTPS configuration.
 
+The footer shows the release version and an eight-character build ID. Two deployments with the same version can have different build IDs if their code or artwork differs.
+
 ## How to play
 
 - Use **Q** or **Up** to move up and **A** or **Down** to move down. You can also hold the on-screen buttons.

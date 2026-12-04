@@ -24,6 +24,14 @@ for(const [path,type] of [
 const game=await readFile('game.mjs','utf8');
 const tournament=await readFile('tournament.mjs','utf8');
 const rooms=(await readFile('rooms.mjs','utf8')).replace(/^import .*\n/gm,'');
+const {version} = JSON.parse(await readFile('package.json','utf8'));
+const buildId = createHash('sha256').update(JSON.stringify([
+  version,files,game,tournament,rooms,
+  await readFile('local.mjs','utf8'),
+  await readFile('drizzle/0000_rooms.sql','utf8'),
+  await readFile(new URL(import.meta.url),'utf8')
+])).digest('hex').slice(0,8);
+files['/'].body = files['/'].body.replace('__STROKERS_VERSION__',`v${version} · ${buildId}`);
 await writeFile(join(dist,'server/index.js'),[game,tournament,rooms].map(source=>source.replaceAll('export ','')).join('\n')+
   '\nconst files='+JSON.stringify(files)+`;
 export default { async fetch(request, env) {

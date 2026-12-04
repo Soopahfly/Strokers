@@ -30,6 +30,8 @@ api() {
 }
 
 start
+page=$(curl -fsS "$url/")
+grep -Eq 'class="version">v[0-9]+\.[0-9]+\.[0-9]+ · [0-9a-f]{8}<' <<< "$page"
 test "$(docker exec "$container" id -u)" -ne 0
 status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
   -H 'Origin: https://unrelated.example.test' -H "X-Forwarded-Host: unrelated.example.test" \
