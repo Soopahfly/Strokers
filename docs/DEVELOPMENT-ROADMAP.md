@@ -53,10 +53,10 @@ Reuse tournament spectator and active-pair logic where practical. Define ties, d
 
 ### Mum's Coming! (adult-themed comedy mode)
 Solo implemented: a 60-second round with a proximity meter, variable approach speed, false alarms and a two-second open door. Charge still drains while waiting. Any movement while the door is open ends the attempt.
-Multiplayer: 3–8 players, one designated inspector role (Mum), others compete. No proximity bar. Inspector sees selectable doors but not live input or momentum; selects a player to inspect. Target receives brief visual/audio warning and must react. Rotate inspector each round.
-Suggested tuning (not final): 750 ms warning, 2 s door-open duration, 8 s global cooldown, 20 s same-target cooldown, 90 s round, caught players eliminated. Server-authoritative timing with bounded latency compensation and accessibility cues. Prevent repeated targeting and information leaks.
+Multiplayer implemented: 3–8 players, one designated inspector role (Mum), others compete. No proximity bar. Inspector sees selectable doors but not live input or momentum; selects a player to inspect. Target receives brief visual/audio warning and must react. Rotate inspector each round.
+Timing: 750 ms warning, 2 s door-open duration with 167 ms release grace, 8 s global cooldown, 20 s same-target cooldown and a 90 s round. The warning is private to the target and the inspector receives no live player game state.
 Optional abilities: knock, false alarm, double check (longer cooldown), Tea's Ready (global distraction), sneak (shorter warning).
-Inspector scores successful catches; competitors score successful completion. Combine role scores across rotations, normalising for opportunities. All competitors are adults; keep presentation non-explicit.
+Role scores track catch rate and completion rate across rotations. All competitors are adults; keep presentation non-explicit.
 
 ## 4. Party Championship
 Implemented for independent scoring formats. Hosts choose 3, 5, 7 or 10 rounds and select formats in listed or shuffled order. The schedule filters formats by player count. First place earns N points, second earns N-1, and tied players receive equal points for their shared rank. The room shows cumulative points and crowns joint champions for a tied series. A fresh championship can start in the same room.

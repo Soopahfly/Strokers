@@ -45,6 +45,7 @@ Reach stage 8 in 60 seconds. Watch the footsteps meter, release the controls bef
 | Free-for-all | 3–8 | Everyone races on one countdown. If nobody clears all eight stages, the highest stage wins. Equal results share a rank. |
 | Soggy Biscuit | 4–8 | The full 90 seconds run even after a player finishes. Finishers rank by time, then other players rank by progress. Everyone tied for last gets a biscuit badge. |
 | Tournament | 4–8 | Single-elimination bracket with byes when needed. Two players play each match while everyone else watches. Tied matches replay. |
+| Mum’s Coming! | 3–8 | One rotating inspector checks doors. Targets get a private warning to stop moving. Role scores track catch and completion rates. |
 | Party Championship | 3–8 | Pick 3, 5, 7 or 10 rounds in listed or shuffled order. Points carry across rounds, with tied players earning equal points for their place. |
 | Spin the Bottle | 3–8 | The host spins to pick two players. Everyone else watches their duel. The selection favours players who have played fewer rounds. First to five wins takes the series. |
 | Relay | 4, 6 or 8 | Two teams race to stage 8, handing off at stages 3, 5 and 7. |

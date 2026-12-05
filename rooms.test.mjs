@@ -494,3 +494,61 @@ test('Party Championship rejects invalid formats and cancels if departures break
   assert.equal(result.party.cancelled,true);
   assert.equal(result.match.ended,true);
 });
+
+test('Mum’s Coming limits inspection to the inspector, warns privately, and rotates roles',async()=>{
+  const {send,fill,mutate}=fixture();
+  const [host,target,other]=await fill('inspection',3);
+  const ready=()=>Promise.all([host,target,other].map(p=>send('ready',p)));
+  await ready();
+  const start=await send('start',host);
+  assert.equal(start.match.inspection.inspector,host.seat);
+  assert(start.players.every(p=>p.game===null));
+  assert(!start.match.seats.includes(host.seat));
+  assert.equal((await send('inspect',target,{target:other.seat})).status,403);
+  assert.equal((await send('inspect',host,{target:target.seat})).status,409);
+  mutate(host.code,room=>{
+    room.match.start=Date.now()-1000;
+    room.match.inspection.nextAt=0;
+  });
+  const inspect=await send('inspect',host,{target:target.seat});
+  assert.equal(inspect.status,200);
+  assert.equal(inspect.match.inspection.visit,null);
+  assert.equal(inspect.match.inspection.busy,true);
+  assert.equal((await send('inspect',host,{target:other.seat})).status,409);
+  assert.equal((await send('sync',other)).match.inspection.visit,null);
+  const warning=(await send('sync',target)).match.inspection;
+  assert.equal(warning.visit.seat,target.seat);
+  assert.equal(warning.visit.closes-warning.visit.opens,2000);
+  assert.equal(warning.targetReady,undefined);
+  mutate(host.code,room=>{
+    const now=Date.now();
+    room.match.start=now-1000;
+    room.match.tick=tickCount(1000)-1;
+    room.match.inspection.visit.opens=now-300;
+    room.match.inspection.visit.closes=now+1500;
+    Object.assign(room.players.find(p=>p.seat===target.seat),{direction:1,lease:now+500});
+  });
+  const caught=await send('sync',target);
+  assert.equal(caught.players.find(p=>p.seat===target.seat).game.result,'caught');
+  mutate(host.code,room=>{
+    const now=Date.now();
+    room.match.start=now-ROUND;
+    room.match.tick=tickCount(ROUND)-1;
+  });
+  const result=await send('sync',host);
+  assert.equal(result.match.ended,true);
+  assert.deepEqual(result.inspectionScores[host.seat],{catches:1,checks:1,completions:0,rounds:0});
+  await ready();
+  const next=await send('start',host);
+  assert.equal(next.match.inspection.inspector,Math.min(target.seat,other.seat));
+});
+
+test('Mum’s Coming cancels an unstaffed round without recording role scores',async()=>{
+  const {send,fill}=fixture();
+  const players=await fill('inspection',3);
+  await Promise.all(players.map(p=>send('ready',p)));
+  await send('start',players[0]);
+  const result=await send('leave',players[0]);
+  assert.equal(result.match.ended,true);
+  assert.deepEqual(result.inspectionScores,{});
+});
