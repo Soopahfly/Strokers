@@ -46,7 +46,7 @@ function paintWarning(screen, colors, warning) {
 export function createDisplay(asset) {
   let screen=asset.slice(0,CELLS), stage=1, roundKey, recolored=false;
   return (game={}, key=null) => {
-    const {position=1,stage:nextStage=1,warning=false,exertion=0,seconds=90,duration=90,expired}=game;
+    const {position=1,stage:nextStage=1,warning=false,exertion=0,seconds=90,duration=90,expired,hideClock,hideProgress}=game;
     if(key!==roundKey) {
       screen=asset.slice(0,CELLS);
       stage=1;
@@ -66,6 +66,8 @@ export function createDisplay(asset) {
     // BASIC line 1640 writes screen code 58 to the next cell of the clock.
     const ticks=expired??Math.min(12,Math.max(0,Math.floor((duration-seconds)*12/duration)));
     for(let i=0;i<ticks;i++) chars[476+i*40]=58;
+    if(hideProgress) for(let row=2;row<10;row++) chars.fill(32,row*40+26,row*40+40);
+    if(hideClock) for(let row=9;row<24;row++) chars.fill(32,row*40+35,row*40+40);
     return draw(asset,chars,colors,position);
   };
 }

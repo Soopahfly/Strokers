@@ -1,3 +1,4 @@
+import { ARCADE_MODES } from './arcade-modes.mjs';
 import { advance, finish, newMatch, newPlayer, passCircleTurn } from './game.mjs';
 import { createBracket, completePair, nextPair } from './tournament.mjs';
 import { BOTTLE_TARGET, spinBottle, settleBottle } from './bottle.mjs';
@@ -8,7 +9,8 @@ export const ROOM_MODES = {
   biscuit: { min:4, max:8 },
   tournament: { min:4, max:8 },
   bottle: { min:3, max:8 },
-  circle: { min:3, max:8 }
+  circle: { min:3, max:8 },
+  ...ARCADE_MODES
 };
 
 const MAX_IDLE = 2 * 60 * 60 * 1000;
@@ -62,7 +64,7 @@ const currentPair = room => room.bracket?.current &&
 function snapshot(room, player, now, token, revision=0) {
   return reply({code:room.code, seat:player.seat, mode:room.mode, limits:ROOM_MODES[room.mode],
     host:active(room)[0]?.seat, protected:!!room.access, now, revision, match:room.match, bracket:room.bracket, bottle:room.bottle,
-    players:room.players.map(({seat,nickname,game,seen,ready,left})=>({seat,nickname,game,online:!left&&now-seen<5000,ready,left})),
+    players:room.players.map(({seat,nickname,game,seen,ready,left,expert})=>({seat,nickname,game,expert,online:!left&&now-seen<5000,ready,left})),
     ...(token ? {token:player.token} : {})});
 }
 
@@ -71,7 +73,7 @@ function reset(player) {
 }
 
 function startMatch(room, seats, now) {
-  room.match = newMatch(now,seats,room.mode);
+  room.match = newMatch(now,seats,room.mode,room.players.filter(p=>seats.includes(p.seat)));
   for (const p of room.players) {
     if (seats.includes(p.seat)) reset(p);
   }
@@ -115,7 +117,7 @@ function leaveRoom(room, player) {
     const seats = room.match.seats ?? room.players.map(p=>p.seat);
     const contestants = room.players.filter(p=>seats.includes(p.seat));
     player.game.result ??= 'forfeit';
-    if (room.mode !== 'biscuit' && (contestants.filter(p=>!p.left).length<=1 || contestants.every(p=>p.game.result))) {
+    if (!['biscuit','agreement','tease'].includes(room.mode) && (contestants.filter(p=>!p.left).length<=1 || contestants.every(p=>p.game.result))) {
       finish(room.match,contestants,'opponent-finished');
     }
     settleBracket(room);
@@ -207,6 +209,7 @@ export async function roomApi(request, db) {
       }
       if (!roster.includes(player)) return fail('Watch this match while you wait for your turn.',409);
       player.ready=true;
+      if(room.mode==='handicap') player.expert=data.expert===true;
       if ((pair || room.mode==='duel') && roster.every(p=>p.ready&&connected(p,now))) {
         startMatch(room,roster.map(p=>p.seat),now);
       }

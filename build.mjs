@@ -13,6 +13,7 @@ for(const [path,type] of [
   ['public/app.mjs','text/javascript; charset=utf-8'],
   ['public/practice.mjs','text/javascript; charset=utf-8'],
   ['game.mjs','text/javascript; charset=utf-8'],
+  ['arcade-modes.mjs','text/javascript; charset=utf-8'],
   ['public/tune.json','application/json'],
   ['public/c64-title.bin','application/octet-stream'],
   ['public/c64-video.mjs','text/javascript; charset=utf-8']
@@ -23,18 +24,19 @@ for(const [path,type] of [
   files[key]={type,binary,body:key==='/app.mjs'?body.replace('/c64-scene.bin',scenePath):body};
 }
 const game=await readFile('game.mjs','utf8');
+const arcade=await readFile('arcade-modes.mjs','utf8');
 const tournament=await readFile('tournament.mjs','utf8');
 const bottle=await readFile('bottle.mjs','utf8');
 const rooms=(await readFile('rooms.mjs','utf8')).replace(/^import .*\n/gm,'');
 const {version} = JSON.parse(await readFile('package.json','utf8'));
 const buildId = createHash('sha256').update(JSON.stringify([
-  version,files,game,tournament,bottle,rooms,
+  version,files,game,arcade,tournament,bottle,rooms,
   await readFile('local.mjs','utf8'),
   await readFile('drizzle/0000_rooms.sql','utf8'),
   await readFile(new URL(import.meta.url),'utf8')
 ])).digest('hex').slice(0,8);
 files['/'].body = files['/'].body.replace('__STROKERS_VERSION__',`v${version} · ${buildId}`);
-await writeFile(join(dist,'server/index.js'),[game,tournament,bottle,rooms].map(source=>source.replaceAll('export ','')).join('\n')+
+await writeFile(join(dist,'server/index.js'),[arcade,game,tournament,bottle,rooms].map(source=>source.replace(/^import .*\n/gm,'').replaceAll('export ','')).join('\n')+
   '\nconst files='+JSON.stringify(files)+`;
 export default { async fetch(request, env) {
   const path = new URL(request.url).pathname;

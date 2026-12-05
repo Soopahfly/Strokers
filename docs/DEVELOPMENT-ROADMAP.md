@@ -25,7 +25,7 @@ Guided practice now offers an untimed round with direction cues and charge feedb
 ## 3. Game mode architecture
 Separate mode rules from shared gameplay and room lifecycle. Each mode defines player limits, timing, scoring, elimination, winning conditions and spectator behaviour. Keep existing Head to Head, Free-for-All, Soggy Biscuit and Tournament working unchanged.
 
-**Implemented:** Spin the Bottle with balanced random selection, spectator views, and a first-to-five score.
+**Implemented:** Spin the Bottle with balanced random selection, spectator views, and a first-to-five score. Circle Jerk co-op and seven individual Arcade challenges are also implemented. The remaining team and elimination modes follow separately.
 
 ### Additional modes
 | Mode | Players | Proposed rules |
