@@ -31,14 +31,14 @@ Separate mode rules from shared gameplay and room lifecycle. Each mode defines p
 | Mode | Players | Proposed rules |
 | --- | --- | --- |
 | Marathon | 2–8 | Last surviving player wins; progressively harder timing. |
-| Relay | 4–8 | Teams of two or four; each player completes two stages before handover. |
+| Relay | 4–8 | Implemented. Two equal teams of 2–4, with handoffs at 3/8, 5/8 and 7/8. |
 | Sudden Death | 2–8 | One timing mistake eliminates a player. |
 | Gentleman's Agreement | 2–8 | Finish closest to 60 seconds without a visible clock. |
 | Handicap | 2–8 | Experienced players face tighter timing windows. |
 | Synchronised Strokers | 2–8 | Implemented. Move together to reach 8/8 with at least 75% team accuracy. |
 | The Tease | 2–8 | Maintain progress just below completion for as long as possible. |
 | Blind Stroker | 2–8 | Hide progress indicators; rely on animation and sound. |
-| Premature Elimination | 3–8 | First finisher eliminated each round; inactivity must not be a winning strategy. |
+| Premature Elimination | 3–8 | Implemented. First finisher goes out. Simultaneous finishes replay. If no one finishes, the player who moved least goes out. |
 | Stroker Roulette | 3–8 | Randomly changing timing requirements, with fair shared conditions. |
 
 ### Spin the Bottle

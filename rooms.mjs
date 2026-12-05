@@ -1,5 +1,5 @@
 import { ARCADE_MODES } from './arcade-modes.mjs';
-import { advance, finish, newMatch, newPlayer, passCircleTurn } from './game.mjs';
+import { advance, finish, newMatch, newPlayer, passCircleTurn, leaveRelay } from './game.mjs';
 import { createBracket, completePair, nextPair } from './tournament.mjs';
 import { BOTTLE_TARGET, spinBottle, settleBottle } from './bottle.mjs';
 
@@ -11,6 +11,8 @@ export const ROOM_MODES = {
   bottle: { min:3, max:8 },
   circle: { min:3, max:8 },
   rhythm: { min:2, max:8 },
+  relay: { min:4, max:8 },
+  elimination: { min:3, max:8 },
   ...ARCADE_MODES
 };
 
@@ -58,13 +60,14 @@ const roomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), v=
 const active = room => room.players.filter(p=>!p.left);
 const running = room => room.match && !room.match.ended;
 const competing = room => room.bracket && !room.bracket.ended;
+const eliminationActive = room => room.elimination && !room.elimination.ended;
 const connected = (player, now) => !player.left && now-player.seen<5000;
 const currentPair = room => room.bracket?.current &&
   room.bracket.rounds[room.bracket.current.round][room.bracket.current.index];
 
 function snapshot(room, player, now, token, revision=0) {
   return reply({code:room.code, seat:player.seat, mode:room.mode, limits:ROOM_MODES[room.mode],
-    host:active(room)[0]?.seat, protected:!!room.access, now, revision, match:room.match, bracket:room.bracket, bottle:room.bottle,
+    host:active(room)[0]?.seat, protected:!!room.access, now, revision, match:room.match, bracket:room.bracket, bottle:room.bottle, elimination:room.elimination,
     players:room.players.map(({seat,nickname,game,seen,ready,left,expert})=>({seat,nickname,game,expert,online:!left&&now-seen<5000,ready,left})),
     ...(token ? {token:player.token} : {})});
 }
@@ -105,9 +108,38 @@ function settleBracket(room) {
   preparePair(room);
 }
 
+function eliminateDepartures(room) {
+  const series=room.elimination;
+  if (!eliminationActive(room)) return;
+  series.seats=series.seats.filter(seat=>active(room).some(p=>p.seat===seat));
+  if (series.seats.length<=1) {
+    series.ended=true;
+    series.champion=series.seats[0]??null;
+  }
+}
+
+function settleElimination(room) {
+  const {match,elimination:series}=room;
+  if (!eliminationActive(room)||!match?.ended||match.recorded) return;
+  match.recorded=true;
+  const contenders=room.players.filter(p=>series.seats.includes(p.seat));
+  const finishers=contenders.filter(p=>p.game.result==='complete');
+  // Simultaneous finishers replay unless a single player finished first.
+  const removed=finishers.length===1?finishers[0]
+    :finishers.length===0?[...contenders].sort((a,b)=>match.moves[a.seat]-match.moves[b.seat]||a.seat-b.seat)[0]:null;
+  match.eliminated=removed?.seat??null;
+  if (removed) series.seats=series.seats.filter(seat=>seat!==removed.seat);
+  eliminateDepartures(room);
+}
+
 function leaveRoom(room, player) {
   player.left = true;
   player.ready = false;
+  if (room.mode==='elimination') eliminateDepartures(room);
+  if (running(room)&&room.match.relay) {
+    leaveRelay(room.match,room.players,player.seat);
+    return;
+  }
   if (running(room)&&room.match.rhythm) {
     if (room.players.filter(p=>!p.left&&room.match.seats.includes(p.seat)).length<2) {
       room.match.rhythm.game.result='not-enough-players';
@@ -176,8 +208,9 @@ export async function roomApi(request, db) {
     advance(room,now);
     settleBracket(room);
     settleBottle(room.bottle,room.match);
+    settleElimination(room);
     if (operation === 'join' && !player) {
-      if (running(room) || competing(room)) return fail('The room is playing. Try again after the round or tournament.',409);
+      if (running(room) || competing(room) || eliminationActive(room)) return fail('The room is playing. Try again after the round or tournament.',409);
       if (active(room).length>=ROOM_MODES[room.mode].max) return fail('This room is full.',409);
       if (!validNickname(data.nickname)) return fail('Use a nickname of up to 24 characters.',400);
       if (room.access && !accessVerified) {
@@ -205,14 +238,18 @@ export async function roomApi(request, db) {
     }
     if (!player) return fail('Join this room again.',403);
     player.seen=now;
-    if (operation==='sync' && [-1,0,1].includes(data.direction) && (!room.match?.circle||room.match.circle.turn===player.seat)) {
+    const canMove=room.match?.relay
+      ? room.match.relay.some(team=>!team.game.result&&team.turn===player.seat&&room.match.tick>=team.untilTick)
+      : !room.match?.circle||room.match.circle.turn===player.seat;
+    if (operation==='sync' && [-1,0,1].includes(data.direction) && canMove) {
       player.direction=data.direction;
       player.lease=now+750;
     }
     if (operation==='ready' && !running(room) && !(room.bottle&&room.bottle.champion==null)) {
       const pair = competing(room) ? currentPair(room).seats : null;
-      const roster = active(room).filter(p=>!pair || pair.includes(p.seat));
-      if (roster.length < (pair ? 2 : ROOM_MODES[room.mode].min)) {
+      const series=eliminationActive(room)?room.elimination:null;
+      const roster = active(room).filter(p=>(!pair||pair.includes(p.seat))&&(!series||series.seats.includes(p.seat)));
+      if (roster.length < (pair || series ? 2 : ROOM_MODES[room.mode].min)) {
         return fail('Wait for more players to join.',409);
       }
       if (!roster.includes(player)) return fail('Watch this match while you wait for your turn.',409);
@@ -227,9 +264,12 @@ export async function roomApi(request, db) {
       if (room.mode==='duel' || running(room) || competing(room)) return fail('A match is already scheduled or in progress.',409);
       if (roster[0]!==player) return fail('Only the room host can start this mode.',403);
       const continuing=room.bottle&&room.bottle.champion==null;
-      const eligible=continuing?roster.filter(p=>connected(p,now)):roster;
-      if (eligible.length<ROOM_MODES[room.mode].min) return fail('Wait for more connected players.',409);
-      if (!continuing && roster.some(p=>!p.ready||!connected(p,now))) {
+      const series=eliminationActive(room)?room.elimination:null;
+      const eligible=continuing?roster.filter(p=>connected(p,now))
+        :series?roster.filter(p=>series.seats.includes(p.seat)):roster;
+      if (room.mode==='relay'&&eligible.length%2) return fail('Relay needs 4, 6 or 8 players.',409);
+      if (eligible.length<(series?2:ROOM_MODES[room.mode].min)) return fail('Wait for more connected players.',409);
+      if (!continuing && eligible.some(p=>!p.ready||!connected(p,now))) {
         return fail('Wait for everyone to ready up.',409);
       }
       if (room.mode==='tournament') {
@@ -243,7 +283,12 @@ export async function roomApi(request, db) {
         for(const p of roster) p.ready=false;
         startMatch(room,seats,now);
       } else {
-        startMatch(room,roster.map(p=>p.seat),now);
+        const seats=eligible.map(p=>p.seat);
+        if (room.mode==='elimination') {
+          if (!series) room.elimination={seats,round:0,ended:false,champion:null};
+          room.elimination.round++;
+        }
+        startMatch(room,seats,now);
       }
     }
     if (operation==='leave') leaveRoom(room,player);

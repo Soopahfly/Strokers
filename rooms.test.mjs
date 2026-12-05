@@ -292,3 +292,84 @@ test('Circle Jerk ends for the whole group on timeout or overheating',()=>{
     assert.equal(match.ended,true);
   }
 });
+
+test('Relay hands off a shared team cylinder and resolves a team departure',async()=>{
+  const {send,fill,mutate}=fixture();
+  const players=await fill('relay',5);
+  const [host]=players;
+  await Promise.all(players.map(p=>send('ready',p)));
+  assert.equal((await send('start',host)).status,409);
+  await send('leave',players[4]);
+  const start=await send('start',host);
+  assert.equal(start.status,200);
+  const [first,second]=start.match.relay;
+  assert.equal(first.seats.length,2);
+  const tick=Date.now()-1;
+  mutate(host.code,room=>{
+    room.match.start=tick-STEP;
+    first.game.stage=2;
+    first.game.charge=205;
+    room.match.relay[0]=first;
+    Object.assign(room.players.find(p=>p.seat===first.turn),{direction:1,lease:tick+1000});
+  });
+  const next=await send('sync',host);
+  assert.equal(next.match.relay[0].turn,first.seats[1]);
+  assert.equal(next.match.relay[0].game.stage,3);
+  assert(next.match.relay[0].untilTick>next.match.tick);
+  for(const seat of second.seats) {
+    const result=await send('leave',players.find(p=>p.seat===seat));
+    if(seat===second.seats[1]) {
+      assert.equal(result.match.ended,true);
+      assert.equal(result.match.winningTeam,0);
+    }
+  }
+});
+
+test('Premature Elimination carries survivors into a two-player final and scores inactivity',async()=>{
+  const {send,fill,mutate}=fixture();
+  const [host,second,third]=await fill('elimination',3);
+  const players=[host,second,third];
+  await Promise.all(players.map(p=>send('ready',p)));
+  assert.equal((await send('start',host)).elimination.round,1);
+  mutate(host.code,room=>{
+    room.match.start=Date.now()-STEP*2;
+    const first=room.players.find(p=>p.seat===host.seat);
+    Object.assign(first.game,{stage:7,charge:205});
+    Object.assign(first,{direction:1,lease:Date.now()+1000});
+  });
+  const result=await send('sync',host);
+  assert.equal(result.match.eliminated,host.seat);
+  assert.equal((await send('ready',host)).status,409);
+  await Promise.all([second,third].map(p=>send('ready',p)));
+  assert.equal((await send('start',host)).elimination.round,2);
+  mutate(host.code,room=>{
+    room.match.start=Date.now()-ROUND;
+    room.match.tick=tickCount(ROUND)-1;
+    room.match.moves[third.seat]=4;
+  });
+  const final=await send('sync',host);
+  assert.equal(final.match.eliminated,second.seat);
+  assert.equal(final.elimination.champion,third.seat);
+  assert.equal(final.elimination.ended,true);
+});
+
+test('Premature Elimination replays simultaneous finishes and settles departures between rounds',async()=>{
+  const {send,fill,mutate}=fixture();
+  const [host,second,third]=await fill('elimination',3);
+  await Promise.all([host,second,third].map(p=>send('ready',p)));
+  await send('start',host);
+  mutate(host.code,room=>{
+    room.match.start=Date.now()-STEP*2;
+    for(const p of room.players.filter(p=>p.seat!==third.seat)){
+      Object.assign(p.game,{stage:7,charge:205});
+      Object.assign(p,{direction:1,lease:Date.now()+1000});
+    }
+  });
+  const replay=await send('sync',third);
+  assert.equal(replay.match.eliminated,null);
+  assert.equal(replay.elimination.seats.length,3);
+  assert.equal((await send('leave',host)).elimination.ended,false);
+  const final=await send('leave',second);
+  assert.equal(final.elimination.ended,true);
+  assert.equal(final.elimination.champion,third.seat);
+});
