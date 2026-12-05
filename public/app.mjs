@@ -465,12 +465,12 @@ function drawRoundExtras(now,p,roundKey) {
 
   const overheated=played&&p.result==='too-fast';
   const lowTimeout=played&&p.result==='timeout'&&p.stage<=2;
-  const effect=won?'win':overheated?'too-fast':badgerRound===roundKey?'badger':lowTimeout?'jeff':null;
+  const effect=won?'win':badgerRound===roundKey?'badger':overheated?'too-fast':lowTimeout?'jeff':null;
   const effectKey=roundKey+':'+effect;
   if(sceneFrame&&effect&&lastEffect!==effectKey){
     lastEffect=effectKey;
     const tip=cylinderTip(sceneFrame);
-    const clip=overheated&&!won?paintRetroOverheat(tip,sceneFrame):{
+    const clip=effect==='too-fast'?paintRetroOverheat(tip,sceneFrame):{
       duration:1500,
       paint:won?createConfetti(tip):effect==='badger'?paintBadgers:paintJeffCloud(tip)
     };
