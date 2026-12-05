@@ -325,6 +325,30 @@ function paintFlame(origin, frame) {
   };
 }
 
+function paintJeffCloud(origin) {
+  return (ctx,elapsed,still)=>{
+    const travel=still?0.55:Math.min(1,elapsed/850);
+    const x=Math.round(origin.x-15+20*travel);
+    const y=Math.round(origin.y-16-16*travel);
+    ctx.save();
+    ctx.globalAlpha=still?1:Math.max(0,Math.min(1,(1500-elapsed)/430));
+    ctx.fillStyle='#7b7b7b';
+    ctx.fillRect(x+2,y+7,34,11);
+    ctx.fillRect(x-4,y+19,5,4);
+    ctx.fillStyle='#fff';
+    ctx.fillRect(x,y+5,34,10);
+    ctx.fillRect(x+5,y+2,24,15);
+    ctx.fillRect(x+11,y,13,18);
+    ctx.fillRect(x-1,y+16,5,4);
+    ctx.fillStyle='#2e2c9b';
+    ctx.font='bold 8px monospace';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.fillText('Jeff',x+17,y+10);
+    ctx.restore();
+  };
+}
+
 function render(now) {
   let p=local||newPlayer(), elapsed=0, status='Start a solo round or invite a friend.', controlsActive=true;
   if(room) {
@@ -409,13 +433,16 @@ function render(now) {
     painted=key;
   }
   const won=room ? room.match?.ended&&room.match.winner===room.seat : local?.result==='complete';
-  const overheated=p.result==='too-fast'&&(!room||room.match?.seats?.includes(room.seat));
-  const effect=won?'win':overheated?'too-fast':null;
+  const played=!room||room.match?.seats?.includes(room.seat);
+  const overheated=played&&p.result==='too-fast';
+  const lowTimeout=played&&p.result==='timeout'&&p.stage<=2;
+  const effect=won?'win':overheated?'too-fast':lowTimeout?'jeff':null;
   const effectKey=roundKey+':'+effect;
   if(sceneFrame&&effect&&lastEffect!==effectKey){
     lastEffect=effectKey;
     const tip=cylinderTip(sceneFrame);
-    roundEffect={roundKey,start:now,paint:won?createConfetti(tip):paintFlame(tip,sceneFrame)};
+    const paint=won?createConfetti(tip):overheated?paintFlame(tip,sceneFrame):paintJeffCloud(tip);
+    roundEffect={roundKey,start:now,paint};
   }
   if(roundEffect){
     confettiContext.clearRect(0,0,WIDTH,HEIGHT);
