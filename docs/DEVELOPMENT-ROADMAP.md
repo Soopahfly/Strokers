@@ -35,7 +35,7 @@ Separate mode rules from shared gameplay and room lifecycle. Each mode defines p
 | Sudden Death | 2–8 | One timing mistake eliminates a player. |
 | Gentleman's Agreement | 2–8 | Finish closest to 60 seconds without a visible clock. |
 | Handicap | 2–8 | Experienced players face tighter timing windows. |
-| Synchronised Strokers | 2–8 | Match teammates' rhythm; score team accuracy. |
+| Synchronised Strokers | 2–8 | Implemented. Move together to reach 8/8 with at least 75% team accuracy. |
 | The Tease | 2–8 | Maintain progress just below completion for as long as possible. |
 | Blind Stroker | 2–8 | Hide progress indicators; rely on animation and sound. |
 | Premature Elimination | 3–8 | First finisher eliminated each round; inactivity must not be a winning strategy. |

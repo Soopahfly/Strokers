@@ -103,3 +103,28 @@ test('hidden clock and progress clear the corresponding PETSCII regions',async()
   for(let y=80;y<192;y++) assert(frame.slice(y*WIDTH+280,y*WIDTH+320).every(pixel=>pixel===0));
   assert.deepEqual(frame.slice(0,8*WIDTH),visible.slice(0,8*WIDTH));
 });
+
+test('Synchronised Strokers counts attempted movement and requires 75% accuracy at 8/8',()=>{
+  const room=round('rhythm');
+  const {rhythm}=room.match;
+  rhythm.game.stage=7;
+  rhythm.game.charge=205;
+  room.players[0].direction=1;
+  tick(room,100);
+  assert.equal(rhythm.attempts,1);
+  assert.equal(rhythm.hits,0);
+  for(const player of room.players) player.direction=1;
+  rhythm.game.charge=205;
+  tick(room,200);
+  assert.equal(rhythm.game.result,null);
+  assert.equal(rhythm.game.stage,7);
+  for(const player of room.players) player.direction=-1;
+  tick(room,300);
+  for(const player of room.players) player.direction=1;
+  rhythm.game.charge=205;
+  tick(room,400);
+  assert.equal(rhythm.hits,3);
+  assert.equal(rhythm.attempts,4);
+  assert.equal(rhythm.game.result,'complete');
+  assert.equal(room.match.ended,true);
+});

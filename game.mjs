@@ -42,6 +42,7 @@ export function newMatch(now, seats, mode = 'duel', players = []) {
     match.duration=ARCADE_MODES[mode].duration??ROUND;
   }
   if (mode==='circle') match.circle={game:newPlayer(),turn:seats[0],untilTick:0};
+  if (mode==='rhythm') match.rhythm={game:newPlayer(),attempts:0,hits:0};
   return match;
 }
 
@@ -105,6 +106,25 @@ function advanceCircle(match, players, time, finalTick) {
   match.ended=!!circle.game.result;
 }
 
+function advanceRhythm(match, players, time, finalTick) {
+  const {rhythm}=match;
+  const {game}=rhythm;
+  const input=players.filter(player=>!player.left)
+    .map(player=>time<=player.lease?player.direction:0);
+  const direction=input[0];
+  const next=game.position+direction;
+  const inSync=direction&&input.every(value=>value===direction)&&next>=0&&next<=4;
+  if (input.some(Boolean)) rhythm.attempts++;
+  if (inSync) rhythm.hits++;
+  step(game,inSync?direction:0);
+  if (game.result==='complete'&&rhythm.hits*4<rhythm.attempts*3) {
+    game.stage=7;
+    game.result=game.exertion>=21?'too-fast':null;
+  }
+  if (finalTick) game.result ??= 'timeout';
+  match.ended=!!game.result;
+}
+
 export function advance(room, now) {
   const match = room.match;
   if (!match || match.ended || now < match.start) return;
@@ -119,6 +139,11 @@ export function advance(room, now) {
     const finalTick = match.tick === limit;
     if (match.arcade) {
       playArcadeTick(match,players,time,finalTick,step,finish);
+      if (match.ended) break;
+      continue;
+    }
+    if (match.rhythm) {
+      advanceRhythm(match,players,time,finalTick);
       if (match.ended) break;
       continue;
     }
