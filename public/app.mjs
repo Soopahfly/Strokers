@@ -197,7 +197,7 @@ const resultText={
   'finished-too-soon':'Disqualified for reaching 8/8.',
   'not-enough-players':'The round ended after players left.'
 };
-const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle',circle:'Circle Jerk',...Object.fromEntries(Object.entries(ARCADE_MODES).map(([id,mode])=>[id,mode.name]))};
+const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle',circle:'Circle Jerk',rhythm:'Synchronised Strokers',...Object.fromEntries(Object.entries(ARCADE_MODES).map(([id,mode])=>[id,mode.name]))};
 let playerMarkup='', bracketMarkup='', resultsMarkup='';
 const label=seat=>seat===room.seat?'You':room.players.find(p=>p.seat===seat)?.nickname||'Player '+seat;
 function sectionList(element,title,items) {
@@ -473,12 +473,12 @@ function drawRoundExtras(now,p,roundKey) {
     drawStreak=0;
     badgerRound=null;
   }
-  const won=room ? room.match?.ended&&(room.match.circle?p.result==='complete':room.match.winner===room.seat)
+  const won=room ? room.match?.ended&&((room.match.circle||room.match.rhythm)?room.match.seats.includes(room.seat)&&p.result==='complete':room.match.winner===room.seat)
     : local?.result==='complete';
   const played=!room||room.match?.seats?.includes(room.seat);
   if(room?.match?.ended&&checkedDraw!==roundKey){
     checkedDraw=roundKey;
-    drawStreak=!room.match.circle&&room.match.winner==null?drawStreak+1:0;
+    drawStreak=!room.match.circle&&!room.match.rhythm&&room.match.winner==null?drawStreak+1:0;
     if(drawStreak&&drawStreak%3===0) badgerRound=roundKey;
   }
 
@@ -525,7 +525,8 @@ function render(now) {
     const spectator=match&&!isContestant;
     const viewed=spectator?room.players.find(player=>player.seat===match.seats[0]):yours;
     const circle=match?.circle;
-    p=circle?.game||viewed?.game||newPlayer();
+    const rhythm=match?.rhythm;
+    p=circle?.game||rhythm?.game||viewed?.game||newPlayer();
     controlsActive=!!(match&&!match.ended&&isContestant&&!p.result&&(!circle||circle.turn===room.seat));
     if(circle) {
       elapsed=match.ended?match.tick*(match.stepMs??100):Date.now()+difference-match.start;
@@ -534,6 +535,12 @@ function render(now) {
       else if(circle.turn===room.seat) status=match.tick<circle.untilTick
         ?'Your turn. Get ready to take over.' : 'Your turn. Gain a stage to pass control.';
       else status='Watching '+label(circle.turn)+' take their turn.';
+    }else if(rhythm) {
+      elapsed=match.ended?match.tick*(match.stepMs??100):Date.now()+difference-match.start;
+      const accuracy=rhythm.attempts?Math.floor(100*rhythm.hits/rhythm.attempts):0;
+      if(match.ended) status=(p.result==='complete'?'Team wins!':resultText[p.result])+' · '+accuracy+'% accuracy.';
+      else if(elapsed<0) status='Shared round starts in '+Math.max(1,Math.ceil(-elapsed/1000));
+      else status='Move together · '+accuracy+'% accuracy · Aim for 75% and 8/8.';
     }else if(bottle?.champion!=null) {
       status=bottle.champion===room.seat?'You won Spin the Bottle!':label(bottle.champion)+' won Spin the Bottle.';
     }else if(bottle&&match?.ended) {
@@ -551,6 +558,7 @@ function render(now) {
       else if(p.result) status=(resultText[p.result]||'Round complete.')+' Waiting for the round to end.';
       else status=match.arcade?.phase?'Timing rule: '+match.arcade.phase:'Round in progress.';
     }else status=roster.length<room.limits.min?'Waiting for more players to join.'
+      :room.mode==='rhythm'?'Ready up. Move in the same direction together to grow one cylinder.'
       :room.mode==='circle'?'Ready up. Each growth step passes control to the next player.':'Ready up to play.';
     renderRoom(match,bracket,roster,yours);
   }else if(local) {

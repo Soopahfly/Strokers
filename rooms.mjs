@@ -10,6 +10,7 @@ export const ROOM_MODES = {
   tournament: { min:4, max:8 },
   bottle: { min:3, max:8 },
   circle: { min:3, max:8 },
+  rhythm: { min:2, max:8 },
   ...ARCADE_MODES
 };
 
@@ -107,6 +108,13 @@ function settleBracket(room) {
 function leaveRoom(room, player) {
   player.left = true;
   player.ready = false;
+  if (running(room)&&room.match.rhythm) {
+    if (room.players.filter(p=>!p.left&&room.match.seats.includes(p.seat)).length<2) {
+      room.match.rhythm.game.result='not-enough-players';
+      room.match.ended=true;
+    }
+    return;
+  }
   if (running(room)&&room.match.circle) {
     if (room.match.circle.turn===player.seat || active(room).length<2) {
       passCircleTurn(room.match,room.players);
