@@ -153,10 +153,11 @@ el('join').onsubmit=event=>{
 async function roomAction(action){
   if (!room||busy) return;
   busy=true;
-  try{accept(await api(action,{code:room.code,token,expert:el('expert').checked,opponent:Number(el('bottle-opponent').value)}));notice('');}
+  try{accept(await api(action,{code:room.code,token,expert:el('expert').checked,opponent:Number(el('bottle-opponent').value),target:Number(el('inspection-target').value)}));notice('');}
   catch(e){notice(e.message);}
   finally{busy=false;}
 }
+el('inspect-door').onclick=()=>roomAction('inspect');
 el('ready').onclick=()=>roomAction('ready');
 el('start-match').onclick=()=>roomAction('start');
 el('leave').onclick=async()=>{
@@ -213,7 +214,7 @@ const resultText={
   'finished-too-soon':'Disqualified for reaching 8/8.',
   'not-enough-players':'The round ended after players left.'
 };
-const modeNames={duel:'Head to head',race:'Free-for-all',party:'Party Championship',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle',circle:'Circle Jerk',rhythm:'Synchronised Strokers',relay:'Relay',elimination:'Premature Elimination',...Object.fromEntries(Object.entries(ARCADE_MODES).map(([id,mode])=>[id,mode.name]))};
+const modeNames={duel:'Head to head',race:'Free-for-all',party:'Party Championship',inspection:'Mum’s Coming!',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle',circle:'Circle Jerk',rhythm:'Synchronised Strokers',relay:'Relay',elimination:'Premature Elimination',...Object.fromEntries(Object.entries(ARCADE_MODES).map(([id,mode])=>[id,mode.name]))};
 let playerMarkup='', bracketMarkup='', resultsMarkup='';
 const label=seat=>seat===room.seat?'You':room.players.find(p=>p.seat===seat)?.nickname||'Player '+seat;
 function sectionList(element,title,items) {
@@ -236,10 +237,11 @@ function grudgeChooser(bottle, roster) {
 
 function renderRoom(match, bracket, roster, yours) {
   const bottle=room.bottle;
+  const door=match?.inspection;
   const circle=match?.circle;
   const series=room.elimination;
   const relay=match?.relay;
-  const markup=JSON.stringify([room.seat,bottle?.scores,series,relay?.map(team=>[team.turn,team.game.stage]),match?.seats,circle?.turn,match?.ended,roster.map(({seat,nickname,online,ready,game})=>[seat,nickname,online,ready,game.stage])]);
+  const markup=JSON.stringify([room.seat,bottle?.scores,series,relay?.map(team=>[team.turn,team.game.stage]),match?.seats,circle?.turn,match?.ended,roster.map(({seat,nickname,online,ready,game})=>[seat,nickname,online,ready,game?.stage,door?.inspector])]);
   if(markup!==playerMarkup){
     playerMarkup=markup;
     el('players').replaceChildren(...roster.map(player=>{
@@ -250,7 +252,8 @@ function renderRoom(match, bracket, roster, yours) {
       const value=document.createElement('span');
       const teamIndex=relay?.findIndex(team=>team.seats.includes(player.seat));
       const team=relay?.[teamIndex];
-      const score=team ? 'Team '+(teamIndex+1)+' · '+team.game.stage+'/8'+(!match.ended&&team.turn===player.seat?' · Taking a turn':'')
+      const score=door&&player.seat===door.inspector?'Inspector'
+        : door&&!player.game?'Door closed' : team ? 'Team '+(teamIndex+1)+' · '+team.game.stage+'/8'+(!match.ended&&team.turn===player.seat?' · Taking a turn':'')
         : series&&!series.seats.includes(player.seat)?'Eliminated' : circle ? (match.ended?'Finished':player.seat===circle.turn?'Taking a turn':'Waiting for turn')
         : bottle ? (bottle.scores[player.seat]??0)+' wins' : player.game.stage+'/8';
       const dueling=bottle&&match&&!match.ended&&match.seats.includes(player.seat);
@@ -299,6 +302,40 @@ function renderRoom(match, bracket, roster, yours) {
   el('start-match').textContent=room.mode==='bottle'?(pick?'Challenge opponent':nextSpin?'Spin again':'Spin the bottle')
     :room.mode==='tournament'?'Start tournament':(series&&!series.ended||room.party&&!room.party.ended)?'Start next round':'Start match';
 
+  const inspect=!!door&&!match.ended&&door.inspector===room.seat;
+  const now=Date.now()+difference;
+  el('inspection-panel').hidden=!inspect;
+  if(inspect){
+    const options=roster.filter(p=>match.seats.includes(p.seat)&&p.online)
+      .map(p=>[p.seat,label(p.seat),now<(door.targetReady[p.seat]??0)]);
+    const select=el('inspection-target');
+    const key=JSON.stringify(options);
+    if(select.dataset.options!==key){
+      const previous=select.value;
+      select.dataset.options=key;
+      select.replaceChildren(...options.map(([seat,name,locked])=>{
+        const option=new Option(name,seat);
+        option.disabled=locked;
+        return option;
+      }));
+      if(options.some(([seat,,locked])=>String(seat)===previous&&!locked)) select.value=previous;
+    }
+    el('inspect-door').disabled=busy||door.busy||now<door.nextAt||!select.value||select.selectedOptions[0]?.disabled;
+  }
+  const scorePanel=el('inspection-scores');
+  scorePanel.hidden=!room.inspectionScores||!!(door&&!match.ended);
+  if(!scorePanel.hidden){
+    const items=roster.filter(p=>room.inspectionScores[p.seat]).map(p=>{
+      const score=room.inspectionScores[p.seat];
+      const rate=(hits,total)=>total?Math.round(100*hits/total)+'%':'—';
+      return {text:label(p.seat)+' · Catches '+rate(score.catches,score.checks)+' · Completions '+rate(score.completions,score.rounds)};
+    });
+    const key=JSON.stringify(items);
+    if(scorePanel.dataset.content!==key){
+      scorePanel.dataset.content=key;
+      sectionList(scorePanel,'Role scores',items);
+    }
+  }
   const party=room.party;
   el('party').hidden=!party;
   if(party){
@@ -598,7 +635,18 @@ function render(now) {
     const team=match?.relay?.find(team=>team.seats.includes(room.seat))||match?.relay?.[0];
     p=team?.game||circle?.game||rhythm?.game||viewed?.game||newPlayer();
     controlsActive=!!(match&&!match.ended&&isContestant&&!p.result&&(!circle||circle.turn===room.seat)&&(!team||team.turn===room.seat&&match.tick>=team.untilTick));
-    if(team) {
+    if(match?.inspection) {
+      const door=match.inspection;
+      elapsed=match.ended?match.tick*(match.stepMs??100):Date.now()+difference-match.start;
+      const visit=door.visit;
+      if(match.ended) status=p.result==='caught'?resultText.caught:'Round ended. See the role scores.';
+      else if(elapsed<0) status='Round starts in '+Math.max(1,Math.ceil(-elapsed/1000))+'. Inspector: '+label(door.inspector)+'.';
+      else if(door.inspector===room.seat) status='Choose a door to inspect.';
+      else if(p.result) status=resultText[p.result]+' Waiting for the round to end.';
+      else if(visit&&Date.now()+difference<visit.opens) status='Footsteps! Release both controls.';
+      else if(visit) status='Door open. Stay still until it closes.';
+      else status='Reach 8/8. Watch for footsteps.';
+    }else if(team) {
       const teamNumber=match.relay.indexOf(team)+1;
       elapsed=match.ended?match.tick*(match.stepMs??100):Date.now()+difference-match.start;
       if(match.ended) {
@@ -698,7 +746,8 @@ function render(now) {
     el('door-distance').value=doorWatch.distance;
   }
   const liveRules=room?.match&&!room.match.ended?ARCADE_MODES[room.match.mode]:null;
-  const hideClock=!!liveRules?.hideClock, hideProgress=!!liveRules?.hideProgress;
+  const inspecting=room?.match?.inspection?.inspector===room?.seat&&!!room?.match?.inspection&&!room.match.ended;
+  const hideClock=!!liveRules?.hideClock, hideProgress=!!liveRules?.hideProgress||inspecting;
   el('clock').hidden=hideClock;
   el('progress-panel').hidden=hideProgress;
   canvas.closest('.screen').classList.toggle('blind',hideProgress);

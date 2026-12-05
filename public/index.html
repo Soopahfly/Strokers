@@ -54,6 +54,7 @@
         <option value="race">Free-for-all · 3–8 players</option>
         <option value="biscuit">Soggy Biscuit · 4–8 players</option>
         <option value="tournament">Tournament · 4–8 players</option>
+        <option value="inspection">Mum’s Coming! · 3–8 players</option>
         <option value="party">Party Championship · 3–8 players</option>
         <option value="bottle">Spin the Bottle · 3–8 players</option>
         <option value="relay">Relay · 4, 6 or 8 players</option>
@@ -117,6 +118,12 @@
           <select id="bottle-opponent"></select>
         </div>
       </section>
+      <section id="inspection-panel" hidden>
+        <label for="inspection-target">Choose a door</label>
+        <select id="inspection-target"></select>
+        <button id="inspect-door" type="button">Inspect</button>
+      </section>
+      <section id="inspection-scores" hidden aria-label="Inspection scores"></section>
       <section id="party" hidden aria-label="Championship leaderboard"></section>
       <section id="bracket" hidden aria-label="Tournament bracket"></section>
       <section id="placements" hidden aria-label="Round placements"></section>

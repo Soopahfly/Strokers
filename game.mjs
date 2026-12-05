@@ -156,6 +156,36 @@ function advanceRelay(match, players, time, finalTick) {
   settleRelay(match,finalTick);
 }
 
+export function inspectDoor(match, seat, now) {
+  const door=match.inspection;
+  if (!door||match.ended||now<match.start||door.visit||now<door.nextAt||now<(door.targetReady[seat]??0)) return false;
+  const opens=now+750;
+  door.visit={seat,opens,closes:opens+2000};
+  door.nextAt=now+8000;
+  door.targetReady[seat]=now+20000;
+  door.checks++;
+  return true;
+}
+
+function advanceInspection(match, players, time, finalTick) {
+  const door=match.inspection;
+  const visit=door.visit;
+  const open=visit&&time>=visit.opens+167&&time<visit.closes;
+  for(const player of players) {
+    const direction=time<=player.lease?player.direction:0;
+    if (open&&visit.seat===player.seat&&direction&&!player.game.result) {
+      player.game.result='caught';
+      door.catches++;
+      continue;
+    }
+    const wasPlaying=!player.game.result;
+    step(player.game,direction);
+    if (wasPlaying&&player.game.result==='complete') player.game.finishedAt=match.tick;
+  }
+  if (visit&&time>=visit.closes) door.visit=null;
+  if (finalTick||players.every(player=>player.game.result)) finish(match,players,'timeout');
+}
+
 function advanceRhythm(match, players, time, finalTick) {
   const {rhythm}=match;
   const {game}=rhythm;
@@ -189,6 +219,11 @@ export function advance(room, now) {
     const finalTick = match.tick === limit;
     if (match.arcade) {
       playArcadeTick(match,players,time,finalTick,step,finish);
+      if (match.ended) break;
+      continue;
+    }
+    if (match.inspection) {
+      advanceInspection(match,players,time,finalTick);
       if (match.ended) break;
       continue;
     }

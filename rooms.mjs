@@ -1,5 +1,5 @@
 import { ARCADE_MODES } from './arcade-modes.mjs';
-import { advance, finish, newMatch, newPlayer, passCircleTurn, leaveRelay } from './game.mjs';
+import { advance, finish, newMatch, newPlayer, passCircleTurn, leaveRelay, inspectDoor } from './game.mjs';
 import { createBracket, completePair, nextPair } from './tournament.mjs';
 import { BOTTLE_TARGET, BOTTLE_VARIANTS, bottleRoundMode, spinBottle, settleBottle } from './bottle.mjs';
 
@@ -14,6 +14,7 @@ export const ROOM_MODES = {
   relay: { min:4, max:8 },
   elimination: { min:3, max:8 },
   party: { min:3, max:8 },
+  inspection: { min:3, max:8 },
   ...ARCADE_MODES
 };
 
@@ -76,9 +77,20 @@ function roomLimits(room) {
 }
 
 function snapshot(room, player, now, token, revision=0) {
+  const match=room.match;
+  const door=match?.inspection;
+  const inspector=door?.inspector===player.seat;
+  const hideGames=!!door&&inspector&&!match.ended;
+  const inspection=door ? {
+    inspector:door.inspector,
+    visit:door.visit?.seat===player.seat?door.visit:null,
+    ...(inspector?{nextAt:door.nextAt,targetReady:door.targetReady,busy:!!door.visit}:{}),
+    ...(match.ended?{checks:door.checks,catches:door.catches}:{})
+  } : undefined;
+  const view=door?{...match,inspection}:match;
   return reply({code:room.code, seat:player.seat, mode:room.mode, limits:roomLimits(room), bottleVariant:room.bottleVariant,
-    host:active(room)[0]?.seat, protected:!!room.access, now, revision, match:room.match, bracket:room.bracket, bottle:room.bottle, elimination:room.elimination, party:room.party,
-    players:room.players.map(({seat,nickname,game,seen,ready,left,expert})=>({seat,nickname,game,expert,online:!left&&now-seen<5000,ready,left})),
+    host:active(room)[0]?.seat, protected:!!room.access, now, revision, match:view, inspectionScores:room.inspectionScores, bracket:room.bracket, bottle:room.bottle, elimination:room.elimination, party:room.party,
+    players:room.players.map(({seat,nickname,game,seen,ready,left,expert})=>({seat,nickname,game:hideGames?null:game,expert,online:!left&&now-seen<5000,ready,left})),
     ...(token ? {token:player.token} : {})});
 }
 
@@ -176,9 +188,39 @@ function partySchedule(config, size) {
   return schedule.slice(0,config.rounds);
 }
 
+function settleInspection(room) {
+  const {match}=room;
+  const door=match?.inspection;
+  if(!door||!match.ended||match.recorded) return;
+  match.recorded=true;
+  if(door.cancelled) return;
+  const score=seat=>room.inspectionScores[seat]??={
+    catches:0,checks:0,completions:0,rounds:0
+  };
+  const inspector=score(door.inspector);
+  inspector.catches+=door.catches;
+  inspector.checks+=door.checks;
+  for(const p of room.players.filter(p=>match.seats.includes(p.seat))) {
+    const competitor=score(p.seat);
+    competitor.rounds++;
+    if(p.game.result==='complete') competitor.completions++;
+  }
+}
+
 function leaveRoom(room, player) {
   player.left = true;
   player.ready = false;
+  if(running(room)&&room.match.inspection) {
+    const {match}=room;
+    if(match.inspection.inspector===player.seat||active(room).length<3) {
+      match.inspection.cancelled=true;
+      finish(match,room.players.filter(p=>match.seats.includes(p.seat)),'not-enough-players');
+    } else if(match.seats.includes(player.seat)) {
+      player.game.result??='forfeit';
+      if(match.inspection.visit?.seat===player.seat) match.inspection.visit=null;
+    }
+    return;
+  }
   if (room.mode==='elimination') eliminateDepartures(room);
   if (running(room)&&room.match.relay) {
     leaveRelay(room.match,room.players,player.seat);
@@ -252,7 +294,7 @@ export async function roomApi(request, db) {
     return snapshot(room,player,now,true);
   }
   const operation = path.slice(5);
-  if (!['join','sync','ready','start','leave'].includes(operation)) return fail('Unknown room action.',404);
+  if (!['join','sync','ready','start','leave','inspect'].includes(operation)) return fail('Unknown room action.',404);
   if (typeof data.code !== 'string' || !/^[0-9A-F]{20}$/.test(data.code)) return fail('Check the room code and try again.',400);
   let accessVerified = false;
   for (let attempt=0;attempt<15;attempt++) {
@@ -268,6 +310,7 @@ export async function roomApi(request, db) {
     settleBottle(room.bottle,room.match,active(room).map(p=>p.seat));
     settleElimination(room);
     settleParty(room);
+    settleInspection(room);
     if (operation === 'join' && !player) {
       if (running(room) || competing(room) || eliminationActive(room) || partyActive(room)) return fail('The room is playing. Try again after the round or tournament.',409);
       if (active(room).length>=ROOM_MODES[room.mode].max) return fail('This room is full.',409);
@@ -303,6 +346,13 @@ export async function roomApi(request, db) {
     if (operation==='sync' && [-1,0,1].includes(data.direction) && canMove) {
       player.direction=data.direction;
       player.lease=now+750;
+    }
+    if (operation==='inspect') {
+      const match=room.match;
+      if(match?.inspection?.inspector!==player.seat) return fail('Only the inspector can choose a door.',403);
+      const target=active(room).find(p=>p.seat===data.target&&match.seats.includes(p.seat));
+      if(!target||!connected(target,now)||target.game.result) return fail('Choose an active competitor.',400);
+      if(!inspectDoor(match,target.seat,now)) return fail('Wait before inspecting this door again.',409);
     }
     if (operation==='ready' && !running(room) && !(room.bottle&&room.bottle.champion==null)) {
       const pair = competing(room) ? currentPair(room).seats : null;
@@ -342,6 +392,14 @@ export async function roomApi(request, db) {
         room.match=null;
         const seats=preparePair(room);
         startMatch(room,seats,now);
+      } else if (room.mode==='inspection') {
+        const last=room.match?.inspection?.inspector??0;
+        const inspector=eligible.find(p=>p.seat>last)??eligible[0];
+        const seats=eligible.filter(p=>p!==inspector).map(p=>p.seat);
+        startMatch(room,seats,now);
+        reset(inspector);
+        room.inspectionScores??={};
+        room.match.inspection={inspector:inspector.seat,nextAt:room.match.start,targetReady:{},visit:null,checks:0,catches:0};
       } else if (room.mode==='party') {
         const seats=eligible.map(p=>p.seat);
         if(!partyActive(room)) {
@@ -369,6 +427,7 @@ export async function roomApi(request, db) {
     }
     if (operation==='leave') {
       leaveRoom(room,player);
+      settleInspection(room);
       settleParty(room);
       if (partyActive(room)&&active(room).length<Math.max(2,...room.party.schedule.slice(room.party.round)
         .map(mode=>ROOM_MODES[mode].min))) {
