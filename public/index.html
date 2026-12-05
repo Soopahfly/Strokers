@@ -20,7 +20,7 @@
       <canvas id="scene" width="320" height="200" aria-label="Original pixel-art face, cylinder, and hand"></canvas>
       <canvas id="confetti" width="320" height="200" aria-hidden="true"></canvas>
     </div>
-    <div class="progress"><h2>PROGRESS <span id="stage">0/8</span></h2><div id="segments" aria-hidden="true"></div><p id="warning">Ready</p></div>
+    <div id="progress-panel" class="progress"><h2>PROGRESS <span id="stage">0/8</span></h2><div id="segments" aria-hidden="true"></div><p id="warning">Ready</p></div>
   </div>
   <div class="play-status" id="status" role="status">Start a solo round or invite a friend.</div>
   <div id="practice-guide" class="practice-guide" hidden>
@@ -50,7 +50,17 @@
         <option value="tournament">Tournament · 4–8 players</option>
         <option value="bottle">Spin the Bottle · 3–8 players</option>
         <option value="circle">Circle Jerk · 3–8 players</option>
+        <optgroup label="Arcade challenges">
+          <option value="marathon">Marathon · 2–8 players</option>
+          <option value="sudden">Sudden Death · 2–8 players</option>
+          <option value="agreement">Gentleman's Agreement · 2–8 players</option>
+          <option value="handicap">Handicap · 2–8 players</option>
+          <option value="tease">The Tease · 2–8 players</option>
+          <option value="blind">Blind Stroker · 2–8 players</option>
+          <option value="roulette">Stroker Roulette · 3–8 players</option>
+        </optgroup>
       </select>
+      <p id="create-mode-help" hidden></p>
       <label class="room-access"><input id="protect-room" type="checkbox"> Require an access code</label>
       <div id="create-access-field" hidden>
         <label for="create-access">Room access code</label>
@@ -69,6 +79,8 @@
       <div class="room-code"><small>ROOM CODE</small><code id="room-code"></code></div>
       <button id="invite" class="secondary" type="button">Copy invite link</button>
       <p id="room-mode-name"></p>
+      <p id="room-mode-help" hidden></p>
+      <label id="expert-choice" class="room-access" hidden><input id="expert" type="checkbox"> Expert timing</label>
       <div class="players" id="players"></div>
       <section id="bottle" hidden aria-label="Spin the Bottle">
         <div class="bottle-dial" aria-hidden="true"><i></i></div>

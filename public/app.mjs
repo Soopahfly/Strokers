@@ -1,3 +1,4 @@
+import {ARCADE_MODES} from '/arcade-modes.mjs';
 import {practiceCue} from '/practice.mjs';
 import {STEP,ROUND,SOLO_ROUND,newPlayer,step,tickCount} from '/game.mjs';
 import {WIDTH,HEIGHT,SCENE_BYTES,createDisplay,clockMarks,rgba,cylinderTip,createConfetti} from '/c64-video.mjs';
@@ -110,6 +111,11 @@ for(const [id,value] of [['up',-1],['down',1]]) {
   button.addEventListener('keydown',event=>{if([' ','Enter'].includes(event.key)){event.preventDefault();touch=value;changed();}});
   button.addEventListener('keyup',event=>{if([' ','Enter'].includes(event.key)){event.preventDefault();touch=0;changed();}});
 }
+el('room-mode').onchange=()=>{
+  const help=ARCADE_MODES[el('room-mode').value]?.help;
+  el('create-mode-help').textContent=help||'';
+  el('create-mode-help').hidden=!help;
+};
 el('protect-room').onchange=()=>{
   el('create-access-field').hidden=!el('protect-room').checked;
 };
@@ -134,7 +140,7 @@ el('join').onsubmit=event=>{
 async function roomAction(action){
   if (!room||busy) return;
   busy=true;
-  try{accept(await api(action,{code:room.code,token}));notice('');}
+  try{accept(await api(action,{code:room.code,token,expert:el('expert').checked}));notice('');}
   catch(e){notice(e.message);}
   finally{busy=false;}
 }
@@ -186,9 +192,12 @@ const resultText={
   timeout:'Time up.',
   'opponent-finished':'Another player finished first.',
   forfeit:'Forfeit.',
+  'timing-mistake':'Eliminated by a timing mistake.',
+  inactive:'Eliminated for inactivity.',
+  'finished-too-soon':'Disqualified for reaching 8/8.',
   'not-enough-players':'The round ended after players left.'
 };
-const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle',circle:'Circle Jerk'};
+const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle',circle:'Circle Jerk',...Object.fromEntries(Object.entries(ARCADE_MODES).map(([id,mode])=>[id,mode.name]))};
 let playerMarkup='', bracketMarkup='', resultsMarkup='';
 const label=seat=>seat===room.seat?'You':room.players.find(p=>p.seat===seat)?.nickname||'Player '+seat;
 function sectionList(element,title,items) {
@@ -226,6 +235,11 @@ function renderRoom(match, bracket, roster, yours) {
   el('room-code').textContent=room.code;
   el('room-mode-name').textContent=modeNames[room.mode]+' · '+roster.length+'/'+room.limits.max+' players'+(room.protected?' · Access code required':'');
   const playing=match&&!match.ended;
+  const help=ARCADE_MODES[room.mode]?.help;
+  el('room-mode-help').hidden=!help;
+  el('room-mode-help').textContent=help||'';
+  el('expert-choice').hidden=room.mode!=='handicap'||!!playing;
+  el('expert').disabled=!!yours?.ready;
   const inBracket=bracket&&!bracket.ended;
   const pair=inBracket&&bracket.current ? bracket.rounds[bracket.current.round][bracket.current.index] : null;
   const nextSpin=bottle&&bottle.champion==null;
@@ -264,7 +278,8 @@ function renderRoom(match, bracket, roster, yours) {
     el('placements').hidden=!results?.length;
     if(results?.length) sectionList(el('placements'),'Round results',results.map(p=>{
       const biscuit=match.biscuit?.includes(p.seat);
-      const score=p.finishMs==null?p.stage+'/8':(p.finishMs/1000).toFixed(1)+'s';
+      const score=p.metricMs!=null?(p.metricMs/1000).toFixed(1)+(room.mode==='tease'?'s at 7/8':'s survived')
+        :p.finishMs==null?p.stage+'/8':(p.finishMs/1000).toFixed(1)+'s';
       return {text:'#'+p.rank+' '+label(p.seat)+' · '+score+(biscuit?' · Biscuit badge':''),style:biscuit?'biscuit':''};
     }));
   }
@@ -534,7 +549,7 @@ function render(now) {
         'Round starts in '+Math.max(1,Math.ceil(-elapsed/1000));
       else if(spectator) status='Watching '+label(viewed?.seat??match.seats[0])+' · '+match.seats.map(label).join(' vs ');
       else if(p.result) status=(resultText[p.result]||'Round complete.')+' Waiting for the round to end.';
-      else status='Round in progress.';
+      else status=match.arcade?.phase?'Timing rule: '+match.arcade.phase:'Round in progress.';
     }else status=roster.length<room.limits.min?'Waiting for more players to join.'
       :room.mode==='circle'?'Ready up. Each growth step passes control to the next player.':'Ready up to play.';
     renderRoom(match,bracket,roster,yours);
@@ -556,7 +571,7 @@ function render(now) {
     status=p.result?resultText[p.result]:elapsed<0?'Round starts in '+Math.ceil(-elapsed/1000)
       :guided?'Practise the rhythm at your own pace.':'Classic round in progress.';
   }
-  const duration=(room?ROUND:SOLO_ROUND)/1000;
+  const duration=(room?(room.match?.duration??ROUND):SOLO_ROUND)/1000;
   const left=Math.max(0,Math.ceil(duration-Math.max(0,elapsed)/1000));
   const coaching=!room&&guided;
   const cue=coaching&&!p.result?practiceCue(p,direction(),practiceDirection):null;
@@ -566,6 +581,11 @@ function render(now) {
     if(el('practice-cue').textContent!==hint) el('practice-cue').textContent=hint;
     el('practice-charge').value=p.charge;
   }
+  const liveRules=room?.match&&!room.match.ended?ARCADE_MODES[room.mode]:null;
+  const hideClock=!!liveRules?.hideClock, hideProgress=!!liveRules?.hideProgress;
+  el('clock').hidden=hideClock;
+  el('progress-panel').hidden=hideProgress;
+  canvas.closest('.screen').classList.toggle('blind',hideProgress);
   el('clock').textContent=coaching?'Untimed':String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
   if(el('status').textContent!==status)el('status').textContent=status;
   el('warning').textContent=p.warning?'PAUSE':'Steady';
@@ -585,9 +605,9 @@ function render(now) {
   bars.forEach((bar,i)=>bar.classList.toggle('filled',i<p.stage));
   const roundKey=room?.match ? room.code+':'+room.match.start : soloFrom;
   const expired=coaching?0:clockMarks(elapsed,duration*1000);
-  const key=[roundKey,p.position,p.stage,p.warning,p.exertion>=15,expired].join(':');
+  const key=[roundKey,p.position,p.stage,p.warning,p.exertion>=15,expired,hideClock,hideProgress].join(':');
   if(display&&key!==painted){
-    sceneFrame=display({...p,expired},roundKey);
+    sceneFrame=display({...p,expired,hideClock,hideProgress},roundKey);
     ctx.putImageData(new ImageData(rgba(sceneFrame),WIDTH,HEIGHT),0,0);
     painted=key;
   }

@@ -44,6 +44,18 @@ The footer shows the release version and an eight-character build ID. Two deploy
 | Spin the Bottle | 3–8 | The host spins to pick two players. Everyone else watches their duel. The selection favours players who have played fewer rounds. First to five wins takes the series. |
 | Circle Jerk | 3–8 | One shared cylinder and one active player at a time. Each growth step passes control clockwise, with a short handoff pause. The team wins together at stage 8. |
 
+**Arcade challenges** share the original C64 movement and charge rules, with these scoring changes:
+
+| Format | Players | Goal |
+| --- | ---: | --- |
+| Marathon | 2–8 | Outlast everyone as the fatigue limit tightens. Five seconds without movement eliminates you. |
+| Sudden Death | 2–8 | Survive the stricter timing. Pushing past a travel limit, reaching the danger threshold, or pausing for 1¼ seconds eliminates you. |
+| Gentleman's Agreement | 2–8 | Finish closest to 60 seconds with the clock hidden. |
+| Handicap | 2–8 | Race normally. Players can opt into a lower fatigue limit before readying up. |
+| The Tease | 2–8 | Hold the longest streak at 7/8. Reaching 8/8 disqualifies you. |
+| Blind Stroker | 2–8 | Race with the clock and progress meters hidden until the result. |
+| Stroker Roulette | 3–8 | Race as the timing rules change for everyone every 15 seconds. |
+
 1. Enter a nickname if you want one, pick a format, and select **Create room**. For a protected room, tick **Require an access code** and enter a code of 8–64 characters.
 2. Select **Copy invite link** and share the link. For protected rooms, give players the access code separately. They enter it before selecting **Join room**. Players can also enter the room ID and access code manually. A player returning in the same browser tab can reuse their seat without re-entering the access code.
 3. Everyone selects **Ready up**. Head to head starts automatically. For larger rooms, the host selects **Start match** or **Start tournament** once everyone is ready.
