@@ -214,7 +214,7 @@ const resultText={
   'finished-too-soon':'Disqualified for reaching 8/8.',
   'not-enough-players':'The round ended after players left.'
 };
-const modeNames={duel:'Head to head',race:'Free-for-all',party:'Party Championship',inspection:'Mum’s Coming!',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle',circle:'Circle Jerk',rhythm:'Synchronised Strokers',relay:'Relay',elimination:'Premature Elimination',...Object.fromEntries(Object.entries(ARCADE_MODES).map(([id,mode])=>[id,mode.name]))};
+const modeNames={duel:'Head to head',race:'Free-for-all',party:'Party Championship',inspection:'Mum’s Coming!',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle','bottle-roulette':'Bottle Roulette',circle:'Circle Jerk',rhythm:'Synchronised Strokers',relay:'Relay',elimination:'Premature Elimination',...Object.fromEntries(Object.entries(ARCADE_MODES).map(([id,mode])=>[id,mode.name]))};
 let playerMarkup='', bracketMarkup='', resultsMarkup='';
 const label=seat=>seat===room.seat?'You':room.players.find(p=>p.seat===seat)?.nickname||'Player '+seat;
 function sectionList(element,title,items) {
@@ -339,7 +339,7 @@ function renderRoom(match, bracket, roster, yours) {
   const party=room.party;
   el('party').hidden=!party;
   if(party){
-    const heading='Round '+party.round+'/'+party.schedule.length+' · '+modeNames[match.mode];
+    const heading='Round '+party.round+'/'+party.schedule.length+' · '+modeNames[match.partyBottle??match.mode];
     const scores=roster.filter(p=>Object.hasOwn(party.points,p.seat))
       .sort((a,b)=>party.points[b.seat]-party.points[a.seat]);
     const items=scores.map(p=>({text:label(p.seat)+' · '+party.points[p.seat]+' pts'}));
@@ -350,16 +350,21 @@ function renderRoom(match, bracket, roster, yours) {
       sectionList(panel,heading,items);
     }
   }
-  el('bottle').hidden=!bottle;
-  if(bottle){
+  const partyBottle=match?.partyBottle;
+  el('bottle').hidden=!bottle&&!partyBottle;
+  el('bottle-goal').hidden=!!partyBottle;
+  if(partyBottle){
+    const rules=partyBottle==='bottle-roulette'?' · '+modeNames[match.mode]:'';
+    el('bottle-pair').textContent=modeNames[partyBottle]+rules+' · '+match.seats.map(label).join(' vs ');
+  }else if(bottle){
     el('bottle-target').textContent=bottle.target;
     const format=BOTTLE_VARIANTS[bottle.variant??'balanced'].name;
     const pairing=match?.relay?match.relay.map(team=>team.seats.map(label).join(' & ')).join(' vs ')
       :match?.seats.map(label).join(' vs ');
     const roundMode=bottle.variant==='roulette'?' · '+modeNames[match.mode]:'';
     el('bottle-pair').textContent=format+' · Round '+bottle.round+roundMode+' · '+(pairing||'Waiting for the spin');
-    el('bottle').classList.toggle('spinning',!!playing&&Date.now()+difference<match.start);
   }
+  el('bottle').classList.toggle('spinning',!!(bottle||partyBottle)&&!!playing&&Date.now()+difference<match.start);
 
   const bracketKey=JSON.stringify([room.seat,bracket]);
   if(bracketKey!==bracketMarkup){
@@ -695,7 +700,7 @@ function render(now) {
     }else if(match) {
       elapsed=match.ended?match.tick*(match.stepMs??100):Date.now()+difference-match.start;
       if(match.ended) status=(match.winner===null?'Draw.':match.winner===room.seat?'You won.':label(match.winner)+' won.')+' '+(resultText[p.result]||'');
-      else if(elapsed<0) status=(bottle?'Bottle picked '+match.seats.map(label).join(' vs ')+'. ':'')+
+      else if(elapsed<0) status=(bottle||match.partyBottle?'Bottle picked '+match.seats.map(label).join(' vs ')+'. ':'')+
         'Round starts in '+Math.max(1,Math.ceil(-elapsed/1000));
       else if(spectator) status='Watching '+label(viewed?.seat??match.seats[0])+' · '+match.seats.map(label).join(' vs ');
       else if(p.result) status=(resultText[p.result]||'Round complete.')+' Waiting for the round to end.';
