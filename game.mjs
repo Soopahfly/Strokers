@@ -35,7 +35,9 @@ export function step(p, direction) {
 }
 
 export function newMatch(now, seats, mode = 'duel') {
-  return { start: now + 3000, tick: 0, winner: null, ended: false, seats, mode, stepMs: STEP };
+  const match = { start: now + 3000, tick: 0, winner: null, ended: false, seats, mode, stepMs: STEP };
+  if (mode==='circle') match.circle={game:newPlayer(),turn:seats[0],untilTick:0};
+  return match;
 }
 
 function compare(a, b) {
@@ -63,6 +65,38 @@ export function finish(match, players, reason) {
   match.ended = true;
 }
 
+export function passCircleTurn(match, players) {
+  const {circle,seats}=match;
+  const available=players.filter(player=>!player.left && seats.includes(player.seat));
+  if (available.length<2) {
+    circle.game.result='not-enough-players';
+    match.ended=true;
+    return;
+  }
+  const from=seats.indexOf(circle.turn);
+  for(let offset=1;offset<seats.length;offset++){
+    const next=available.find(p=>p.seat===seats[(from+offset)%seats.length]);
+    if (!next) continue;
+    circle.turn=next.seat;
+    circle.untilTick=match.tick+tickCount(1250,match.stepMs);
+    next.direction=0;
+    next.lease=0;
+    return;
+  }
+}
+
+function advanceCircle(match, players, time, finalTick) {
+  const {circle}=match;
+  if (match.tick>circle.untilTick) {
+    const player=players.find(p=>p.seat===circle.turn&&!p.left);
+    const before=circle.game.stage;
+    step(circle.game, player&&time<=player.lease ? player.direction : 0);
+    if (circle.game.stage>before&&!circle.game.result&&!finalTick) passCircleTurn(match,players);
+  }
+  if (finalTick) circle.game.result ??= 'timeout';
+  match.ended=!!circle.game.result;
+}
+
 export function advance(room, now) {
   const match = room.match;
   if (!match || match.ended || now < match.start) return;
@@ -74,13 +108,18 @@ export function advance(room, now) {
   while (match.tick < count) {
     match.tick++;
     const time = match.start + match.tick * stepMs;
+    const finalTick = match.tick === limit;
+    if (match.circle) {
+      advanceCircle(match,players,time,finalTick);
+      if (match.ended) break;
+      continue;
+    }
     for (const player of players) {
       const wasPlaying = !player.game.result;
       step(player.game, time <= player.lease ? player.direction : 0);
       if (wasPlaying && player.game.result === 'complete') player.game.finishedAt = match.tick;
     }
     const complete = players.some(player => player.game.result === 'complete');
-    const finalTick = match.tick === limit;
     if (finalTick || (match.mode !== 'biscuit' && (complete || players.every(player => player.game.result)))) {
       finish(match, players, complete ? 'opponent-finished' : 'timeout');
       break;

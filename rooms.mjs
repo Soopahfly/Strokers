@@ -1,4 +1,4 @@
-import { advance, finish, newMatch, newPlayer } from './game.mjs';
+import { advance, finish, newMatch, newPlayer, passCircleTurn } from './game.mjs';
 import { createBracket, completePair, nextPair } from './tournament.mjs';
 import { BOTTLE_TARGET, spinBottle, settleBottle } from './bottle.mjs';
 
@@ -7,7 +7,8 @@ export const ROOM_MODES = {
   race: { min:3, max:8 },
   biscuit: { min:4, max:8 },
   tournament: { min:4, max:8 },
-  bottle: { min:3, max:8 }
+  bottle: { min:3, max:8 },
+  circle: { min:3, max:8 }
 };
 
 const MAX_IDLE = 2 * 60 * 60 * 1000;
@@ -104,6 +105,12 @@ function settleBracket(room) {
 function leaveRoom(room, player) {
   player.left = true;
   player.ready = false;
+  if (running(room)&&room.match.circle) {
+    if (room.match.circle.turn===player.seat || active(room).length<2) {
+      passCircleTurn(room.match,room.players);
+    }
+    return;
+  }
   if (running(room) && (!room.match.seats || room.match.seats.includes(player.seat))) {
     const seats = room.match.seats ?? room.players.map(p=>p.seat);
     const contestants = room.players.filter(p=>seats.includes(p.seat));
@@ -188,7 +195,7 @@ export async function roomApi(request, db) {
     }
     if (!player) return fail('Join this room again.',403);
     player.seen=now;
-    if (operation==='sync' && [-1,0,1].includes(data.direction)) {
+    if (operation==='sync' && [-1,0,1].includes(data.direction) && (!room.match?.circle||room.match.circle.turn===player.seat)) {
       player.direction=data.direction;
       player.lease=now+750;
     }

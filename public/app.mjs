@@ -185,9 +185,10 @@ const resultText={
   'too-fast':'Too fast. Pause when the warning turns red.',
   timeout:'Time up.',
   'opponent-finished':'Another player finished first.',
-  forfeit:'Forfeit.'
+  forfeit:'Forfeit.',
+  'not-enough-players':'The round ended after players left.'
 };
-const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle'};
+const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle',circle:'Circle Jerk'};
 let playerMarkup='', bracketMarkup='', resultsMarkup='';
 const label=seat=>seat===room.seat?'You':room.players.find(p=>p.seat===seat)?.nickname||'Player '+seat;
 function sectionList(element,title,items) {
@@ -205,7 +206,8 @@ function sectionList(element,title,items) {
 
 function renderRoom(match, bracket, roster, yours) {
   const bottle=room.bottle;
-  const markup=JSON.stringify([room.seat,bottle?.scores,match?.seats,roster.map(({seat,nickname,online,ready,game})=>[seat,nickname,online,ready,game.stage])]);
+  const circle=match?.circle;
+  const markup=JSON.stringify([room.seat,bottle?.scores,match?.seats,circle?.turn,match?.ended,roster.map(({seat,nickname,online,ready,game})=>[seat,nickname,online,ready,game.stage])]);
   if(markup!==playerMarkup){
     playerMarkup=markup;
     el('players').replaceChildren(...roster.map(player=>{
@@ -214,7 +216,8 @@ function renderRoom(match, bracket, roster, yours) {
       const name=document.createElement('strong');
       name.textContent=player.seat===room.seat&&player.nickname?player.nickname+' (you)':label(player.seat);
       const value=document.createElement('span');
-      const score=bottle ? (bottle.scores[player.seat]??0)+' wins' : player.game.stage+'/8';
+      const score=circle ? (match.ended?'Finished':player.seat===circle.turn?'Taking a turn':'Waiting for turn')
+        : bottle ? (bottle.scores[player.seat]??0)+' wins' : player.game.stage+'/8';
       const dueling=bottle&&match&&!match.ended&&match.seats.includes(player.seat);
       value.textContent=player.online?(dueling?'Dueling · ':player.ready?'Ready · ':'')+score:'Disconnected';
       row.append(name,value);return row;
@@ -455,11 +458,12 @@ function drawRoundExtras(now,p,roundKey) {
     drawStreak=0;
     badgerRound=null;
   }
-  const won=room ? room.match?.ended&&room.match.winner===room.seat : local?.result==='complete';
+  const won=room ? room.match?.ended&&(room.match.circle?p.result==='complete':room.match.winner===room.seat)
+    : local?.result==='complete';
   const played=!room||room.match?.seats?.includes(room.seat);
   if(room?.match?.ended&&checkedDraw!==roundKey){
     checkedDraw=roundKey;
-    drawStreak=room.match.winner==null?drawStreak+1:0;
+    drawStreak=!room.match.circle&&room.match.winner==null?drawStreak+1:0;
     if(drawStreak&&drawStreak%3===0) badgerRound=roundKey;
   }
 
@@ -505,9 +509,17 @@ function render(now) {
     const pair=bracket?.current&&bracket.rounds[bracket.current.round][bracket.current.index];
     const spectator=match&&!isContestant;
     const viewed=spectator?room.players.find(player=>player.seat===match.seats[0]):yours;
-    p=viewed?.game||newPlayer();
-    controlsActive=!!(match&&!match.ended&&isContestant&&!p.result);
-    if(bottle?.champion!=null) {
+    const circle=match?.circle;
+    p=circle?.game||viewed?.game||newPlayer();
+    controlsActive=!!(match&&!match.ended&&isContestant&&!p.result&&(!circle||circle.turn===room.seat));
+    if(circle) {
+      elapsed=match.ended?match.tick*(match.stepMs??100):Date.now()+difference-match.start;
+      if(match.ended) status=p.result==='complete'?'Everyone wins! The circle reached 8/8.':resultText[p.result];
+      else if(elapsed<0) status='Shared round starts in '+Math.max(1,Math.ceil(-elapsed/1000));
+      else if(circle.turn===room.seat) status=match.tick<circle.untilTick
+        ?'Your turn. Get ready to take over.' : 'Your turn. Gain a stage to pass control.';
+      else status='Watching '+label(circle.turn)+' take their turn.';
+    }else if(bottle?.champion!=null) {
       status=bottle.champion===room.seat?'You won Spin the Bottle!':label(bottle.champion)+' won Spin the Bottle.';
     }else if(bottle&&match?.ended) {
       status=(match.winner==null?'Draw.':label(match.winner)+' scored a point.')+' The host can spin again.';
@@ -523,7 +535,8 @@ function render(now) {
       else if(spectator) status='Watching '+label(viewed?.seat??match.seats[0])+' · '+match.seats.map(label).join(' vs ');
       else if(p.result) status=(resultText[p.result]||'Round complete.')+' Waiting for the round to end.';
       else status='Round in progress.';
-    }else status=roster.length<room.limits.min?'Waiting for more players to join.':'Ready up to play.';
+    }else status=roster.length<room.limits.min?'Waiting for more players to join.'
+      :room.mode==='circle'?'Ready up. Each growth step passes control to the next player.':'Ready up to play.';
     renderRoom(match,bracket,roster,yours);
   }else if(local) {
     const input=direction();
