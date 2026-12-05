@@ -349,6 +349,152 @@ function paintJeffCloud(origin) {
   };
 }
 
+function paintRetroOverheat(tip, frame) {
+  const flame=paintFlame(tip,frame);
+  const roll=Math.random();
+  const cameo=roll<0.08?'dragon':roll<0.2?'email':null;
+  if(!cameo) return {paint:flame,duration:1500};
+  return {
+    duration:2400,
+    paint(ctx,elapsed,still){
+      flame(ctx,elapsed,still);
+      if(!still&&elapsed<950) return;
+      const age=still?1:Math.min(1,(elapsed-950)/800);
+      const x=Math.round(tip.x+age*25);
+      const y=Math.max(5,Math.round(tip.y-18-age*20));
+      ctx.save();
+      if(cameo==='dragon'){
+        ctx.fillStyle='#a9ff9f';
+        ctx.fillRect(x-6,y+8,20,7);
+        ctx.fillRect(x+9,y+3,10,8);
+        ctx.fillRect(x+15,y+7,8,4);
+        ctx.fillRect(x-11,y+5,6,4);
+        ctx.fillStyle='#56ac4d';
+        ctx.fillRect(x,y,6,9);
+        ctx.fillRect(x+2,y+14,3,4);
+        ctx.fillRect(x+9,y+14,3,4);
+        ctx.fillStyle='#edf171';
+        ctx.fillRect(x+24,y+8,5,3);
+        ctx.fillStyle='#e58945';
+        ctx.fillRect(x+29,y+7,4,3);
+      }else{
+        ctx.fillStyle='#b2b2b2';
+        ctx.fillRect(x,y,85,30);
+        ctx.fillRect(x+33,y+30,19,4);
+        ctx.fillStyle='#000';
+        ctx.fillRect(x+3,y+3,79,24);
+        ctx.fillStyle='#a9ff9f';
+        ctx.font='bold 7px monospace';
+        ctx.textBaseline='middle';
+        ctx.fillText('SUBJECT: TOO FAST',x+6,y+14);
+        ctx.fillStyle='#edf171';
+        ctx.fillRect(x-17,y+8,13,9);
+        ctx.fillStyle='#8e5029';
+        ctx.fillRect(x-15,y+10,9,2);
+        ctx.fillRect(x-11,y+12,2,2);
+      }
+      ctx.restore();
+    }
+  };
+}
+
+function paintBadgers(ctx,elapsed,still) {
+  const phase=still?0:Math.floor(elapsed/95);
+  for(let i=0;i<3;i++){
+    const x=105+i*29;
+    const y=181-((phase+i)%2)*3;
+    ctx.fillStyle='#7b7b7b';
+    ctx.fillRect(x,y,19,9);
+    ctx.fillStyle='#fff';
+    ctx.fillRect(x+11,y-3,11,8);
+    ctx.fillStyle='#111';
+    ctx.fillRect(x+14,y-4,3,11);
+    ctx.fillRect(x+20,y+3,4,3);
+    ctx.fillRect(x+3,y+8,3,4);
+    ctx.fillRect(x+14,y+8,3,4);
+  }
+  ctx.fillStyle='#fff3cf';
+  ctx.fillRect(198,180,5,12);
+  ctx.fillStyle='#c46c71';
+  ctx.fillRect(194,173,13,7);
+  ctx.fillStyle='#fff';
+  ctx.fillRect(197,174,2,2);
+  ctx.fillRect(203,177,2,2);
+}
+
+function paintConstruction(ctx,elapsed,still) {
+  ctx.save();
+  ctx.fillStyle='#edf171';
+  ctx.fillRect(79,80,162,29);
+  ctx.fillStyle='#111';
+  for(let x=80;x<240;x+=12) {
+    ctx.fillRect(x,81,6,3);
+    ctx.fillRect(x+3,105,6,3);
+  }
+  ctx.font='bold 8px monospace';
+  ctx.textAlign='center';
+  ctx.fillText('LOBBY UNDER CONSTRUCTION',160,98);
+  const raised=still||Math.floor(elapsed/280)%2===0;
+  ctx.fillRect(225,88,4,4);
+  ctx.fillRect(225,93,4,8);
+  ctx.fillRect(222,99,9,2);
+  ctx.fillRect(230,raised?90:95,2,7);
+  ctx.fillRect(231,raised?89:101,5,2);
+  ctx.restore();
+}
+
+let extrasRoom, inviteAt, showConstruction, checkedDraw, drawStreak=0, badgerRound;
+let checkedWarning, zoomAt, overlayVisible=false;
+
+function drawRoundExtras(now,p,roundKey) {
+  if(extrasRoom!==room?.code){
+    extrasRoom=room?.code;
+    inviteAt=now;
+    showConstruction=!!room&&Math.random()<0.12;
+    checkedDraw=null;
+    drawStreak=0;
+    badgerRound=null;
+  }
+  const won=room ? room.match?.ended&&room.match.winner===room.seat : local?.result==='complete';
+  const played=!room||room.match?.seats?.includes(room.seat);
+  if(room?.match?.ended&&checkedDraw!==roundKey){
+    checkedDraw=roundKey;
+    drawStreak=room.match.winner==null?drawStreak+1:0;
+    if(drawStreak&&drawStreak%3===0) badgerRound=roundKey;
+  }
+
+  const overheated=played&&p.result==='too-fast';
+  const lowTimeout=played&&p.result==='timeout'&&p.stage<=2;
+  const effect=won?'win':badgerRound===roundKey?'badger':overheated?'too-fast':lowTimeout?'jeff':null;
+  const effectKey=roundKey+':'+effect;
+  if(sceneFrame&&effect&&lastEffect!==effectKey){
+    lastEffect=effectKey;
+    const tip=cylinderTip(sceneFrame);
+    const clip=effect==='too-fast'?paintRetroOverheat(tip,sceneFrame):{
+      duration:1500,
+      paint:won?createConfetti(tip):effect==='badger'?paintBadgers:paintJeffCloud(tip)
+    };
+    roundEffect={...clip,roundKey,start:now};
+  }
+  if(roundEffect&&(roundEffect.roundKey!==roundKey||
+      now-roundEffect.start>=(reducedMotion.matches?750:roundEffect.duration))) roundEffect=null;
+
+  if(played&&p.warning&&!p.result&&checkedWarning!==roundKey){
+    checkedWarning=roundKey;
+    zoomAt=Math.random()<0.1?now:-Infinity;
+  }
+  const zoom=played&&!p.result&&!roundEffect&&!reducedMotion.matches&&checkedWarning===roundKey&&now-zoomAt<480;
+  const elapsed=now-inviteAt;
+  const construction=showConstruction&&!room?.match&&elapsed>=5000&&elapsed<8200;
+  if(overlayVisible||roundEffect||zoom||construction) confettiContext.clearRect(0,0,WIDTH,HEIGHT);
+  overlayVisible=!!(roundEffect||zoom||construction);
+  if(roundEffect) roundEffect.paint(confettiContext,reducedMotion.matches?210:now-roundEffect.start,reducedMotion.matches);
+  else if(zoom){
+    confettiContext.imageSmoothingEnabled=false;
+    confettiContext.drawImage(canvas,0,0,76,82,0,0,WIDTH,HEIGHT);
+  }else if(construction) paintConstruction(confettiContext,elapsed,reducedMotion.matches);
+}
+
 function render(now) {
   let p=local||newPlayer(), elapsed=0, status='Start a solo round or invite a friend.', controlsActive=true;
   if(room) {
@@ -432,27 +578,7 @@ function render(now) {
     ctx.putImageData(new ImageData(rgba(sceneFrame),WIDTH,HEIGHT),0,0);
     painted=key;
   }
-  const won=room ? room.match?.ended&&room.match.winner===room.seat : local?.result==='complete';
-  const played=!room||room.match?.seats?.includes(room.seat);
-  const overheated=played&&p.result==='too-fast';
-  const lowTimeout=played&&p.result==='timeout'&&p.stage<=2;
-  const effect=won?'win':overheated?'too-fast':lowTimeout?'jeff':null;
-  const effectKey=roundKey+':'+effect;
-  if(sceneFrame&&effect&&lastEffect!==effectKey){
-    lastEffect=effectKey;
-    const tip=cylinderTip(sceneFrame);
-    const paint=won?createConfetti(tip):overheated?paintFlame(tip,sceneFrame):paintJeffCloud(tip);
-    roundEffect={roundKey,start:now,paint};
-  }
-  if(roundEffect){
-    confettiContext.clearRect(0,0,WIDTH,HEIGHT);
-    const age=now-roundEffect.start;
-    if(roundEffect.roundKey!==roundKey || age>=(reducedMotion.matches?750:1500)){
-      roundEffect=null;
-    }else{
-      roundEffect.paint(confettiContext,reducedMotion.matches?210:age,reducedMotion.matches);
-    }
-  }
+  drawRoundExtras(now,p,roundKey);
   if(musicOn&&tune.length&&elapsed>=0&&!p.result&&(local||room?.match&&!room.match.ended)&&now>=musicAt){
     const [pitch,duration]=tune[melody++%tune.length];
     const note=sound.createOscillator(), gain=sound.createGain(), start=sound.currentTime;
