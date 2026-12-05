@@ -81,6 +81,7 @@
           <option value="marathon">Marathon</option><option value="sudden" selected>Sudden Death</option>
           <option value="agreement">Gentleman’s Agreement</option><option value="tease">The Tease</option>
           <option value="blind" selected>Blind Stroker</option><option value="roulette">Stroker Roulette</option>
+          <option value="bottle">Spin the Bottle</option><option value="bottle-roulette">Bottle Roulette</option>
         </select>
         <label class="room-access"><input id="party-random" type="checkbox"> Shuffle round formats</label>
       </div>
@@ -111,7 +112,7 @@
       <div class="players" id="players"></div>
       <section id="bottle" hidden aria-label="Spin the Bottle">
         <div class="bottle-dial" aria-hidden="true"><i></i></div>
-        <h2>First to <span id="bottle-target">5</span> wins</h2>
+        <h2 id="bottle-goal">First to <span id="bottle-target">5</span> wins</h2>
         <p id="bottle-pair"></p>
         <div id="bottle-opponent-field" hidden>
           <label for="bottle-opponent">Choose your next opponent</label>

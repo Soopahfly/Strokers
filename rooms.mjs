@@ -18,7 +18,9 @@ export const ROOM_MODES = {
   ...ARCADE_MODES
 };
 
-const PARTY_MODES=['race','biscuit','marathon','sudden','agreement','tease','blind','roulette'];
+const PARTY_BOTTLE_MODES={bottle:'balanced','bottle-roulette':'roulette'};
+const PARTY_MODES=['race','biscuit','marathon','sudden','agreement','tease','blind','roulette',...Object.keys(PARTY_BOTTLE_MODES)];
+const partyMinimum=mode=>PARTY_BOTTLE_MODES[mode]?ROOM_MODES.bottle.min:ROOM_MODES[mode].min;
 const PARTY_LENGTHS=[3,5,7,10];
 
 const MAX_IDLE = 2 * 60 * 60 * 1000;
@@ -160,8 +162,16 @@ function settleParty(room) {
   match.recorded=true;
   const available=new Set(active(room).map(p=>p.seat));
   const fieldSize=Object.keys(party.points).length;
-  for(const {seat,rank} of match.placements) {
-    if(available.has(seat)) party.points[seat]+=fieldSize-rank+1;
+  if(match.partyBottle) {
+    for(const seat of available) {
+      const points=match.winner==null||!match.seats.includes(seat)?fieldSize-0.5
+        :match.winner===seat?fieldSize:fieldSize-1;
+      party.points[seat]+=points;
+    }
+  } else {
+    for(const {seat,rank} of match.placements) {
+      if(available.has(seat)) party.points[seat]+=fieldSize-rank+1;
+    }
   }
   if(party.round===party.schedule.length) {
     party.ended=true;
@@ -171,7 +181,7 @@ function settleParty(room) {
 }
 
 function partySchedule(config, size) {
-  const modes=config.modes.filter(mode=>ROOM_MODES[mode].min<=size);
+  const modes=config.modes.filter(mode=>partyMinimum(mode)<=size);
   if (!modes.length) return null;
   const schedule=[];
   while(schedule.length<config.rounds){
@@ -406,9 +416,19 @@ export async function roomApi(request, db) {
           const schedule=partySchedule(room.partyConfig,seats.length);
           if(!schedule) return fail('None of the selected formats support this player count.',409);
           room.party={schedule,round:0,points:Object.fromEntries(seats.map(seat=>[seat,0])),ended:false};
+          room.partySpin={variant:'balanced',round:0,appearances:{}};
         }
         const mode=room.party.schedule[room.party.round++];
-        startMatch(room,seats,now,mode);
+        const variant=PARTY_BOTTLE_MODES[mode];
+        if(variant) {
+          room.partySpin??={variant:'balanced',round:0,appearances:{}};
+          const contestants=spinBottle(room.partySpin,seats);
+          for(const p of eligible) p.ready=false;
+          startMatch(room,contestants,now,bottleRoundMode(variant));
+          room.match.partyBottle=mode;
+        } else {
+          startMatch(room,seats,now,mode);
+        }
       } else if (room.mode==='bottle') {
         if (!continuing) room.bottle={
           variant:room.bottleVariant??'balanced',round:0,scores:{},appearances:{},champion:null,target:BOTTLE_TARGET
@@ -430,7 +450,7 @@ export async function roomApi(request, db) {
       settleInspection(room);
       settleParty(room);
       if (partyActive(room)&&active(room).length<Math.max(2,...room.party.schedule.slice(room.party.round)
-        .map(mode=>ROOM_MODES[mode].min))) {
+        .map(partyMinimum))) {
         room.party.ended=true;
         room.party.champions=[];
         room.party.cancelled=true;

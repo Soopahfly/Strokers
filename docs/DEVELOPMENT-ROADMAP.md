@@ -60,7 +60,7 @@ Role scores track catch rate and completion rate across rotations. All competito
 
 ## 4. Party Championship
 Implemented for independent scoring formats. Hosts choose 3, 5, 7 or 10 rounds and select formats in listed or shuffled order. The schedule filters formats by player count. First place earns N points, second earns N-1, and tied players receive equal points for their shared rank. The room shows cumulative points and crowns joint champions for a tied series. A fresh championship can start in the same room.
-Include Spin the Bottle/Bottle Roulette and Mum's Coming multiplayer where compatible.
+Spin the Bottle and Bottle Roulette use balanced pair selection across both formats. The winner earns N points, the runner-up earns N-1, and spectators earn N-0.5. Everyone earns the midpoint in a draw. Mum’s Coming multiplayer remains a standalone mode.
 
 ## 5. Awards and polish
 Proposed awards: Golden Wrist (champion), One Pump Wonder (shortest failed attempt), Iron Wrist (longest survival), Rhythmically Challenged (most timing mistakes), Professional Time Waster (most inactivity), Mother's Little Angel (never caught), Paranoid Wreck (unnecessary stops), Busted (first caught), Suspicious Mother (unsuccessful inspections), Not Under My Roof (all caught).

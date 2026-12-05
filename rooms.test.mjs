@@ -552,3 +552,36 @@ test('Mum’s Coming cancels an unstaffed round without recording role scores',a
   assert.equal(result.match.ended,true);
   assert.deepEqual(result.inspectionScores,{});
 });
+
+test('Party Championship rotates bottle appearances and gives spectators midpoint points',async()=>{
+  const {send,mutate}=fixture();
+  const host=await send('create',null,{mode:'party',party:{rounds:3,modes:['bottle','bottle-roulette']}});
+  const players=[host,...await Promise.all([1,2,3].map(()=>send('join',null,{code:host.code})))];
+  const start=async()=>{
+    await Promise.all(players.map(p=>send('ready',p)));
+    return send('start',host);
+  };
+  const first=await start();
+  assert.equal(first.match.partyBottle,'bottle');
+  assert.equal(first.match.seats.length,2);
+  const [winner,loser]=first.match.seats;
+  const spectators=players.map(p=>p.seat).filter(seat=>!first.match.seats.includes(seat));
+  mutate(host.code,room=>{
+    room.match.start=Date.now()-ROUND;
+    room.match.tick=tickCount(ROUND)-1;
+    room.players.find(p=>p.seat===winner).game.stage=5;
+  });
+  const scored=await send('sync',host);
+  assert.equal(scored.party.points[winner],4);
+  assert.equal(scored.party.points[loser],3);
+  assert(spectators.every(seat=>scored.party.points[seat]===3.5));
+  const next=await start();
+  assert.equal(next.match.partyBottle,'bottle-roulette');
+  assert.deepEqual(new Set(next.match.seats),new Set(spectators));
+  mutate(host.code,room=>{
+    room.match.ended=true;
+    room.match.winner=null;
+  });
+  const draw=await send('sync',host);
+  for(const p of players) assert.equal(draw.party.points[p.seat],scored.party.points[p.seat]+3.5);
+});
