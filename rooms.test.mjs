@@ -373,3 +373,77 @@ test('Premature Elimination replays simultaneous finishes and settles departures
   assert.equal(final.elimination.ended,true);
   assert.equal(final.elimination.champion,third.seat);
 });
+
+async function bottleFixture(variant,count=3) {
+  const {send,mutate}=fixture();
+  const host=await send('create',null,{mode:'bottle',bottleVariant:variant});
+  const players=[host,...await Promise.all(Array.from({length:count-1},()=>
+    send('join',null,{code:host.code})))];
+  await Promise.all(players.map(p=>send('ready',p)));
+  return {send,mutate,players,host};
+}
+
+function setBottleWinner(mutate,host,seat) {
+  mutate(host.code,room=>{
+    room.match.ended=true;
+    room.match.winner=seat;
+  });
+}
+
+test('Classic Bottle and Bottle Roulette start distinct two-seat rounds',async()=>{
+  for(const variant of ['classic','roulette']){
+    const {send,host}=await bottleFixture(variant);
+    const start=await send('start',host);
+    assert.equal(start.bottle.variant,variant);
+    assert.equal(new Set(start.match.seats).size,2);
+    assert(['duel','sudden','agreement','tease','blind','bottle'].includes(start.match.mode));
+    assert.equal(start.match.mode==='bottle',variant==='classic');
+  }
+});
+
+test('King of the Wrist retains a connected winner for the next spin',async()=>{
+  const {send,mutate,host}=await bottleFixture('king');
+  const start=await send('start',host);
+  const incumbent=start.match.seats[0];
+  setBottleWinner(mutate,host,incumbent);
+  const next=await send('start',host);
+  assert.equal(next.bottle.incumbent,incumbent);
+  assert.equal(next.match.seats[0],incumbent);
+  assert.equal(new Set(next.match.seats).size,2);
+});
+
+test('Grudge Match lets only the previous loser choose a connected opponent',async()=>{
+  const {send,mutate,host,players}=await bottleFixture('grudge');
+  const start=await send('start',host);
+  const [winner,loser]=start.match.seats;
+  const chooser=players.find(p=>p.seat===loser);
+  const spectator=players.find(p=>!start.match.seats.includes(p.seat));
+  setBottleWinner(mutate,host,winner);
+  const result=await send('sync',host);
+  assert.equal(result.bottle.chooser,loser);
+  assert.equal((await send('start',spectator,{opponent:loser})).status,403);
+  assert.equal((await send('start',chooser,{opponent:loser})).status,400);
+  const next=await send('start',chooser,{opponent:spectator.seat});
+  assert.deepEqual(next.match.seats,[loser,spectator.seat]);
+});
+
+test('Double Trouble requires four players and scores both winning teammates once',async()=>{
+  const {send,mutate,host,players}=await bottleFixture('double');
+  assert.equal(host.limits.min,4);
+  assert.equal((await send('start',host)).status,409);
+  players.push(await send('join',null,{code:host.code}));
+  await Promise.all(players.map(p=>send('ready',p)));
+  const start=await send('start',host);
+  assert.equal(start.match.mode,'relay');
+  assert.deepEqual(start.match.relay.map(team=>team.seats.length),[2,2]);
+  mutate(host.code,room=>{
+    room.match.ended=true;
+    room.match.winningTeam=0;
+    for(const seat of start.match.relay[0].seats) room.bottle.scores[seat]=4;
+  });
+  for(let i=0;i<2;i++){
+    const result=await send('sync',host);
+    assert.deepEqual(result.bottle.champions,start.match.relay[0].seats);
+    assert.deepEqual(Object.values(result.bottle.scores),[5,5]);
+  }
+});

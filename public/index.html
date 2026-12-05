@@ -64,6 +64,10 @@
         </optgroup>
       </select>
       <p id="create-mode-help" hidden></p>
+      <div id="bottle-format-field" hidden>
+        <label for="bottle-format">Bottle variant</label>
+        <select id="bottle-format"></select>
+      </div>
       <label class="room-access"><input id="protect-room" type="checkbox"> Require an access code</label>
       <div id="create-access-field" hidden>
         <label for="create-access">Room access code</label>
@@ -89,6 +93,10 @@
         <div class="bottle-dial" aria-hidden="true"><i></i></div>
         <h2>First to <span id="bottle-target">5</span> wins</h2>
         <p id="bottle-pair"></p>
+        <div id="bottle-opponent-field" hidden>
+          <label for="bottle-opponent">Choose your next opponent</label>
+          <select id="bottle-opponent"></select>
+        </div>
       </section>
       <section id="bracket" hidden aria-label="Tournament bracket"></section>
       <section id="placements" hidden aria-label="Round placements"></section>
