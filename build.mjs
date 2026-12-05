@@ -27,6 +27,7 @@ const game=await readFile('game.mjs','utf8');
 const arcade=await readFile('arcade-modes.mjs','utf8');
 const tournament=await readFile('tournament.mjs','utf8');
 const bottle=await readFile('bottle.mjs','utf8');
+files['/bottle.mjs']={type:'text/javascript; charset=utf-8',binary:false,body:bottle};
 const rooms=(await readFile('rooms.mjs','utf8')).replace(/^import .*\n/gm,'');
 const {version} = JSON.parse(await readFile('package.json','utf8'));
 const buildId = createHash('sha256').update(JSON.stringify([

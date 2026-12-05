@@ -1,6 +1,7 @@
 import {ARCADE_MODES} from '/arcade-modes.mjs';
 import {practiceCue} from '/practice.mjs';
 import {STEP,ROUND,SOLO_ROUND,newPlayer,step,tickCount} from '/game.mjs';
+import {BOTTLE_VARIANTS} from '/bottle.mjs';
 import {WIDTH,HEIGHT,SCENE_BYTES,createDisplay,clockMarks,rgba,cylinderTip,createConfetti} from '/c64-video.mjs';
 const el = id => document.getElementById(id);
 const canvas=el('scene'), ctx=canvas.getContext('2d');
@@ -111,7 +112,11 @@ for(const [id,value] of [['up',-1],['down',1]]) {
   button.addEventListener('keydown',event=>{if([' ','Enter'].includes(event.key)){event.preventDefault();touch=value;changed();}});
   button.addEventListener('keyup',event=>{if([' ','Enter'].includes(event.key)){event.preventDefault();touch=0;changed();}});
 }
+el('bottle-format').replaceChildren(...Object.entries(BOTTLE_VARIANTS).map(([id,variant])=>new Option(
+  variant.name+(variant.min===4?' · 4–8 players':''),id
+)));
 el('room-mode').onchange=()=>{
+  el('bottle-format-field').hidden=el('room-mode').value!=='bottle';
   const help=ARCADE_MODES[el('room-mode').value]?.help;
   el('create-mode-help').textContent=help||'';
   el('create-mode-help').hidden=!help;
@@ -126,7 +131,7 @@ el('create').onclick=()=>{
     el('create-access').focus();
     return;
   }
-  joinRoom('create',{mode:el('room-mode').value,nickname:el('nickname').value,accessCode});
+  joinRoom('create',{mode:el('room-mode').value,nickname:el('nickname').value,accessCode,bottleVariant:el('bottle-format').value});
 };
 el('join').onsubmit=event=>{
   event.preventDefault();
@@ -140,7 +145,7 @@ el('join').onsubmit=event=>{
 async function roomAction(action){
   if (!room||busy) return;
   busy=true;
-  try{accept(await api(action,{code:room.code,token,expert:el('expert').checked}));notice('');}
+  try{accept(await api(action,{code:room.code,token,expert:el('expert').checked,opponent:Number(el('bottle-opponent').value)}));notice('');}
   catch(e){notice(e.message);}
   finally{busy=false;}
 }
@@ -213,6 +218,11 @@ function sectionList(element,title,items) {
   element.replaceChildren(heading,list);
 }
 
+function grudgeChooser(bottle, roster) {
+  return bottle?.variant==='grudge'&&bottle.champion==null
+    ? roster.find(p=>p.seat===bottle.chooser&&p.online) : null;
+}
+
 function renderRoom(match, bracket, roster, yours) {
   const bottle=room.bottle;
   const circle=match?.circle;
@@ -255,17 +265,37 @@ function renderRoom(match, bracket, roster, yours) {
   el('ready').hidden=!!nextSpin||!eligible.includes(yours);
   el('ready').disabled=busy||playing||eligible.length<minimum&&!inBracket||!!yours?.ready||!!(pair&&!pair.seats.includes(room.seat));
   el('ready').textContent=yours?.ready?'Ready':pair?.replays?'Ready for replay':match?.ended&&!inBracket?'Ready for rematch':'Ready up';
-  el('start-match').hidden=room.mode==='duel'||room.host!==room.seat||!!playing||!!inBracket;
+  const chooser=grudgeChooser(bottle,roster);
+  const startsNext=chooser?.seat??room.host;
+  el('start-match').hidden=room.mode==='duel'||startsNext!==room.seat||!!playing||!!inBracket;
+  const pick=!!chooser&&!playing&&chooser.seat===room.seat;
+  el('bottle-opponent-field').hidden=!pick;
+  if(pick){
+    const opponents=roster.filter(p=>p.online&&p.seat!==chooser.seat);
+    const select=el('bottle-opponent');
+    const value=select.value;
+    const options=opponents.map(p=>[p.seat,label(p.seat)]);
+    const key=JSON.stringify(options);
+    if(select.dataset.options!==key){
+      select.dataset.options=key;
+      select.replaceChildren(...options.map(([seat,name])=>new Option(name,seat)));
+      if(opponents.some(p=>String(p.seat)===value)) select.value=value;
+    }
+  }
   el('start-match').disabled=busy||(nextSpin
     ? roster.filter(p=>p.online).length<room.limits.min
     : eligible.length<minimum||room.mode==='relay'&&eligible.length%2!==0||!eligible.every(p=>p.ready&&p.online));
-  el('start-match').textContent=room.mode==='bottle'?(nextSpin?'Spin again':'Spin the bottle')
+  el('start-match').textContent=room.mode==='bottle'?(pick?'Challenge opponent':nextSpin?'Spin again':'Spin the bottle')
     :room.mode==='tournament'?'Start tournament':series&&!series.ended?'Start next round':'Start match';
 
   el('bottle').hidden=!bottle;
   if(bottle){
     el('bottle-target').textContent=bottle.target;
-    el('bottle-pair').textContent='Round '+bottle.round+' · '+(match?.seats.map(label).join(' vs ')||'Waiting for the spin');
+    const format=BOTTLE_VARIANTS[bottle.variant??'balanced'].name;
+    const pairing=match?.relay?match.relay.map(team=>team.seats.map(label).join(' & ')).join(' vs ')
+      :match?.seats.map(label).join(' vs ');
+    const roundMode=bottle.variant==='roulette'?' · '+modeNames[match.mode]:'';
+    el('bottle-pair').textContent=format+' · Round '+bottle.round+roundMode+' · '+(pairing||'Waiting for the spin');
     el('bottle').classList.toggle('spinning',!!playing&&Date.now()+difference<match.start);
   }
 
@@ -544,7 +574,11 @@ function render(now) {
     if(team) {
       const teamNumber=match.relay.indexOf(team)+1;
       elapsed=match.ended?match.tick*(match.stepMs??100):Date.now()+difference-match.start;
-      if(match.ended) status=match.winningTeam==null?'Relay draw.':'Team '+(match.winningTeam+1)+' wins the relay.';
+      if(match.ended) {
+        status=match.winningTeam==null?'Relay draw.':'Team '+(match.winningTeam+1)+' wins the relay.';
+        if(bottle?.champions?.length) status=bottle.champions.map(label).join(' & ')+' won Double Trouble.';
+        else if(bottle) status+=' The host can spin again.';
+      }
       else if(elapsed<0) status='Relay starts in '+Math.max(1,Math.ceil(-elapsed/1000));
       else if(p.result) status=(resultText[p.result]||'Team out.')+' Waiting for the other team.';
       else status='Team '+teamNumber+' · '+(team.turn===room.seat
@@ -571,7 +605,9 @@ function render(now) {
     }else if(bottle?.champion!=null) {
       status=bottle.champion===room.seat?'You won Spin the Bottle!':label(bottle.champion)+' won Spin the Bottle.';
     }else if(bottle&&match?.ended) {
-      status=(match.winner==null?'Draw.':label(match.winner)+' scored a point.')+' The host can spin again.';
+      const chooser=grudgeChooser(bottle,roster);
+      status=(match.winner==null?'Draw.':label(match.winner)+' scored a point.')
+        +(chooser?' '+label(chooser.seat)+' chooses the next opponent.':' The host can spin again.');
     }else if(bracket?.ended) {
       status=bracket.champion==null?'Tournament ended.':bracket.champion===room.seat?'You won the tournament!':label(bracket.champion)+' won the tournament.';
     }else if(pair&&match?.ended) {
@@ -616,7 +652,7 @@ function render(now) {
     if(el('practice-cue').textContent!==hint) el('practice-cue').textContent=hint;
     el('practice-charge').value=p.charge;
   }
-  const liveRules=room?.match&&!room.match.ended?ARCADE_MODES[room.mode]:null;
+  const liveRules=room?.match&&!room.match.ended?ARCADE_MODES[room.match.mode]:null;
   const hideClock=!!liveRules?.hideClock, hideProgress=!!liveRules?.hideProgress;
   el('clock').hidden=hideClock;
   el('progress-panel').hidden=hideProgress;

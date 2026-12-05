@@ -46,6 +46,8 @@ The footer shows the release version and an eight-character build ID. Two deploy
 | Premature Elimination | 3–8 | The first finisher goes out. If nobody finishes, the least active player goes out. Last player standing wins. |
 | Circle Jerk | 3–8 | One shared cylinder and one active player at a time. Each growth step passes control clockwise, with a short handoff pause. The team wins together at stage 8. |
 
+Spin the Bottle offers Balanced Bottle (favours players with fewer turns), Classic Bottle (random pairing), King of the Wrist (winner stays), Double Trouble (2v2 relay), Bottle Roulette (random round rules), and Grudge Match (the previous loser picks the next opponent). Each winning teammate earns a point in Double Trouble. A draw awards no points. In Grudge Match, the host can spin again after a draw or if the chooser disconnects.
+
 **Arcade challenges** share the original C64 movement and charge rules, with these scoring changes:
 
 | Format | Players | Goal |

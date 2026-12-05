@@ -43,7 +43,7 @@ Separate mode rules from shared gameplay and room lifecycle. Each mode defines p
 
 ### Spin the Bottle
 3–8 players. Virtual table with C64-style pixel bottle and seating. Server randomly selects two distinct players, animates two spins, then starts a head-to-head battle while everyone else spectates. Winner earns a point; repeat until target score (suggested five). Offer true random and balanced random selection favouring underplayed participants.
-Variants:
+Implemented variants:
 - Classic Bottle: two random competitors each round.
 - King of the Wrist: winner stays, random challenger.
 - Double Trouble: four selected for 2v2 relay.
