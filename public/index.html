@@ -23,6 +23,11 @@
     <div id="progress-panel" class="progress"><h2>PROGRESS <span id="stage">0/8</span></h2><div id="segments" aria-hidden="true"></div><p id="warning">Ready</p></div>
   </div>
   <div class="play-status" id="status" role="status">Start a solo round or invite a friend.</div>
+  <div id="door-guide" class="practice-guide" hidden>
+    <p id="door-cue" aria-live="polite"></p>
+    <label for="door-distance">Footsteps approaching</label>
+    <meter id="door-distance" min="0" max="100" value="0"></meter>
+  </div>
   <div id="practice-guide" class="practice-guide" hidden>
     <p id="practice-cue" aria-live="polite"></p>
     <label for="practice-charge">Charge for next growth step</label>
@@ -32,6 +37,7 @@
     <button id="up" class="key" type="button" aria-label="Up, Q"><kbd>Q</kbd> Move up</button>
     <button id="down" class="key" type="button" aria-label="Down, A"><kbd>A</kbd> Move down</button>
     <button id="solo" type="button">Classic solo</button>
+    <button id="door-solo" class="secondary" type="button">Mum’s Coming!</button>
     <button id="guided" class="secondary" type="button">Guided practice</button>
   </div>
 </section>

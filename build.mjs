@@ -11,6 +11,7 @@ for(const [path,type] of [
   ['public/index.html','text/html; charset=utf-8'],
   ['public/style.css','text/css; charset=utf-8'],
   ['public/app.mjs','text/javascript; charset=utf-8'],
+  ['public/door-watch.mjs','text/javascript; charset=utf-8'],
   ['public/practice.mjs','text/javascript; charset=utf-8'],
   ['game.mjs','text/javascript; charset=utf-8'],
   ['arcade-modes.mjs','text/javascript; charset=utf-8'],

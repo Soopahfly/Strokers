@@ -33,6 +33,10 @@ The footer shows the release version and an eight-character build ID. Two deploy
 - Select **Sound off** to enable the C64-derived lead melody.
 - Choose **Guided practice** for an untimed round with reverse and release cues and a meter for the next growth step. The guide waits for your first input. **Classic solo** uses the original countdown.
 
+### Mum’s Coming!
+
+Reach stage 8 in 60 seconds. Watch the footsteps meter, release the controls before the door opens, and wait until it closes. Some approaches are false alarms.
+
 ### Multiplayer rooms
 
 | Format | Players | How it works |

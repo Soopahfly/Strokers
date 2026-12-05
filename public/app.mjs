@@ -1,6 +1,7 @@
 import {ARCADE_MODES} from '/arcade-modes.mjs';
 import {practiceCue} from '/practice.mjs';
 import {STEP,ROUND,SOLO_ROUND,newPlayer,step,tickCount} from '/game.mjs';
+import {DOOR_ROUND,newDoorWatch,stepDoorWatch,doorCue} from '/door-watch.mjs';
 import {BOTTLE_VARIANTS} from '/bottle.mjs';
 import {WIDTH,HEIGHT,SCENE_BYTES,createDisplay,clockMarks,rgba,cylinderTip,createConfetti} from '/c64-video.mjs';
 const el = id => document.getElementById(id);
@@ -8,6 +9,7 @@ const canvas=el('scene'), ctx=canvas.getContext('2d');
 const confettiContext=el('confetti').getContext('2d');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let sceneFrame, roundEffect, lastEffect;
+let doorWatch=null;
 let guided=false, guideStarted=false, practiceDirection=0;
 let display;
 let painted='', room=null, token=null, local=null, soloFrom=0, soloTick=0, difference=0;
@@ -176,8 +178,9 @@ el('invite').onclick=async()=>{
   try{await navigator.clipboard.writeText(link.href);notice(room.protected?'Invite link copied. Share the access code separately.':'Invite link copied.');}
   catch{notice('Share this room code: '+room.code);}
 };
-function startSolo(withGuide) {
-  guided=withGuide;
+function startSolo(mode) {
+  guided=mode==='guided';
+  doorWatch=mode==='door'?newDoorWatch():null;
   guideStarted=false;
   practiceDirection=0;
   local=newPlayer();
@@ -186,8 +189,9 @@ function startSolo(withGuide) {
   held.clear();
   touch=0;
 }
-el('solo').onclick=()=>startSolo(false);
-el('guided').onclick=()=>startSolo(true);
+el('solo').onclick=()=>startSolo('classic');
+el('guided').onclick=()=>startSolo('guided');
+el('door-solo').onclick=()=>startSolo('door');
 el('sound').onclick=async()=>{
   try{
     sound??=new AudioContext();
@@ -201,6 +205,7 @@ const resultText={
   complete:'Full progress!',
   'too-fast':'Too fast. Pause when the warning turns red.',
   timeout:'Time up.',
+  caught:'Caught moving with the door open. Watch the footsteps and release sooner.',
   'opponent-finished':'Another player finished first.',
   forfeit:'Forfeit.',
   'timing-mistake':'Eliminated by a timing mistake.',
@@ -579,6 +584,7 @@ function drawRoundExtras(now,p,roundKey) {
 
 function render(now) {
   let p=local||newPlayer(), elapsed=0, status='Start a solo round or invite a friend.', controlsActive=true;
+  const soloDuration=doorWatch?DOOR_ROUND:SOLO_ROUND;
   if(room) {
     const roster=room.players.filter(player=>!player.left);
     const yours=roster.find(item=>item.seat===room.seat);
@@ -658,17 +664,22 @@ function render(now) {
     }
     elapsed=guided&&!guideStarted?0:now-soloFrom;
     if(elapsed>=0&&!p.result){
-      const until=guided?tickCount(elapsed):Math.min(tickCount(SOLO_ROUND),tickCount(elapsed));
+      const until=guided?tickCount(elapsed):Math.min(tickCount(soloDuration),tickCount(elapsed));
       if(guided&&until-soloTick>120) soloTick=until-120;
       if(guided&&input) practiceDirection=input;
-      while(soloTick<until&&!p.result){step(p,input);soloTick++;}
-      if(!guided&&soloTick===tickCount(SOLO_ROUND)&&!p.result)p.result='timeout';
+      while(soloTick<until&&!p.result){
+        if(doorWatch) stepDoorWatch(doorWatch,p,input);
+        else step(p,input);
+        soloTick++;
+      }
+      if(!guided&&soloTick===tickCount(soloDuration)&&!p.result)p.result='timeout';
     }
     if(p.result) elapsed=soloTick*STEP;
     status=p.result?resultText[p.result]:elapsed<0?'Round starts in '+Math.ceil(-elapsed/1000)
-      :guided?'Practise the rhythm at your own pace.':'Classic round in progress.';
+      :guided?'Practise the rhythm at your own pace.'
+      :doorWatch?'Reach 8/8. Stay still when the door opens.':'Classic round in progress.';
   }
-  const duration=(room?(room.match?.duration??ROUND):SOLO_ROUND)/1000;
+  const duration=(room?(room.match?.duration??ROUND):soloDuration)/1000;
   const left=Math.max(0,Math.ceil(duration-Math.max(0,elapsed)/1000));
   const coaching=!room&&guided;
   const cue=coaching&&!p.result?practiceCue(p,direction(),practiceDirection):null;
@@ -677,6 +688,14 @@ function render(now) {
     const hint=cue?.text||'Select Restart guide to try again.';
     if(el('practice-cue').textContent!==hint) el('practice-cue').textContent=hint;
     el('practice-charge').value=p.charge;
+  }
+  const watchingDoor=!room&&!!doorWatch;
+  el('door-guide').hidden=!watchingDoor;
+  if(watchingDoor){
+    const cue=p.result?resultText[p.result]:elapsed<0?'Watch the footsteps. Release the controls before the door opens.':doorCue(doorWatch);
+    const callout=el('door-cue');
+    if(callout.textContent!==cue) callout.textContent=cue;
+    el('door-distance').value=doorWatch.distance;
   }
   const liveRules=room?.match&&!room.match.ended?ARCADE_MODES[room.match.mode]:null;
   const hideClock=!!liveRules?.hideClock, hideProgress=!!liveRules?.hideProgress;
@@ -687,12 +706,14 @@ function render(now) {
   if(el('status').textContent!==status)el('status').textContent=status;
   el('warning').textContent=p.warning?'PAUSE':'Steady';
   el('stage').textContent=p.stage+'/8';
-  el('mode').textContent=room?modeNames[room.mode].toUpperCase():coaching?'GUIDED PRACTICE':'CLASSIC SOLO';
+  el('mode').textContent=room?modeNames[room.mode].toUpperCase():coaching?'GUIDED PRACTICE':watchingDoor?"MUM’S COMING!":'CLASSIC SOLO';
   el('up').disabled=!controlsActive;
   el('down').disabled=!controlsActive;
   el('lobby').hidden=!!room;el('room').hidden=!room;el('solo').hidden=!!room;
-  el('solo').textContent=local&&!coaching?'Restart solo':'Classic solo';
+  el('solo').textContent=local&&!coaching&&!watchingDoor?'Restart solo':'Classic solo';
   el('guided').hidden=!!room;
+  el('door-solo').hidden=!!room;
+  el('door-solo').textContent=watchingDoor?'Restart Mum’s Coming':'Mum’s Coming!';
   el('guided').textContent=coaching?'Restart guide':'Guided practice';
   el('up').classList.toggle('suggested',cue?.key===-1);
   el('down').classList.toggle('suggested',cue?.key===1);

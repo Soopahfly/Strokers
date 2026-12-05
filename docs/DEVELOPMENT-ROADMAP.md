@@ -52,7 +52,7 @@ Implemented variants:
 Reuse tournament spectator and active-pair logic where practical. Define ties, disconnects and fair participation.
 
 ### Mum's Coming! (adult-themed comedy mode)
-Solo: proximity bar indicates an approaching interruption. Unpredictable approach speed, occasional retreat and false alarms. Stopping early loses momentum; stopping too late fails the attempt. Wait until door closes to resume.
+Solo implemented: a 60-second round with a proximity meter, variable approach speed, false alarms and a two-second open door. Charge still drains while waiting. Any movement while the door is open ends the attempt.
 Multiplayer: 3–8 players, one designated inspector role (Mum), others compete. No proximity bar. Inspector sees selectable doors but not live input or momentum; selects a player to inspect. Target receives brief visual/audio warning and must react. Rotate inspector each round.
 Suggested tuning (not final): 750 ms warning, 2 s door-open duration, 8 s global cooldown, 20 s same-target cooldown, 90 s round, caught players eliminated. Server-authoritative timing with bounded latency compensation and accessibility cues. Prevent repeated targeting and information leaks.
 Optional abilities: knock, false alarm, double check (longer cooldown), Tea's Ready (global distraction), sneak (shorter warning).
