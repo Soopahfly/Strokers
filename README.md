@@ -42,6 +42,7 @@ The footer shows the release version and an eight-character build ID. Two deploy
 | Soggy Biscuit | 4–8 | The full 90 seconds run even after a player finishes. Finishers rank by time, then other players rank by progress. Everyone tied for last gets a biscuit badge. |
 | Tournament | 4–8 | Single-elimination bracket with byes when needed. Two players play each match while everyone else watches. Tied matches replay. |
 | Spin the Bottle | 3–8 | The host spins to pick two players. Everyone else watches their duel. The selection favours players who have played fewer rounds. First to five wins takes the series. |
+| Circle Jerk | 3–8 | One shared cylinder and one active player at a time. Each growth step passes control clockwise, with a short handoff pause. The team wins together at stage 8. |
 
 1. Enter a nickname if you want one, pick a format, and select **Create room**. For a protected room, tick **Require an access code** and enter a code of 8–64 characters.
 2. Select **Copy invite link** and share the link. For protected rooms, give players the access code separately. They enter it before selecting **Join room**. Players can also enter the room ID and access code manually. A player returning in the same browser tab can reuse their seat without re-entering the access code.

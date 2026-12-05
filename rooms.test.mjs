@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFile} from 'node:fs/promises';
-import {advance, newMatch, newPlayer, ROUND, tickCount} from './game.mjs';
+import {advance, newMatch, newPlayer, ROUND, STEP, tickCount} from './game.mjs';
 import {roomApi} from './rooms.mjs';
 
 const roomSchema = await readFile('drizzle/0000_rooms.sql','utf8');
@@ -230,4 +230,65 @@ test('Spin the Bottle chooses two distinct players, scores once, and crowns a wi
     spin=await send('start',host);
   }
   assert.fail('The balanced selection did not give the host five turns.');
+});
+
+test('Circle Jerk hands the shared cylinder clockwise without consuming charge in the handoff',()=>{
+  const players=[1,2,3].map(seat=>({seat,game:newPlayer(),direction:1,lease:90000}));
+  const match=newMatch(0,[1,2,3],'circle');
+  const room={players,match};
+  match.circle.game.charge=209;
+  advance(room,match.start+STEP);
+  assert.equal(match.circle.game.stage,2);
+  assert.equal(match.circle.turn,2);
+  assert.equal(players[1].direction,0);
+  assert.equal(players[1].lease,0);
+  const shared={...match.circle.game};
+  advance(room,match.start+match.circle.untilTick*STEP);
+  assert.deepEqual(match.circle.game,shared);
+  Object.assign(match.circle.game,{stage:7,position:1,charge:209});
+  players[1].direction=1;
+  players[1].lease=90000;
+  advance(room,match.start+(match.circle.untilTick+1)*STEP);
+  assert.equal(match.circle.game.stage,8);
+  assert.equal(match.circle.game.result,'complete');
+  assert.equal(match.ended,true);
+  assert.equal(match.winner,null);
+});
+
+test('Circle Jerk starts with three ready players, ignores input out of turn and passes on departure',async()=>{
+  const {send,fill,mutate}=fixture();
+  const [one,two,three]=await fill('circle',3);
+  assert.deepEqual(one.limits,{min:3,max:8});
+  for(const p of [one,two,three]) assert.equal((await send('ready',p)).status,200);
+  const started=await send('start',one);
+  assert.equal(started.status,200);
+  assert.equal(started.match.circle.turn,one.seat);
+  const spectator=await send('sync',two,{direction:-1});
+  assert.equal(spectator.match.circle.turn,one.seat);
+  assert.deepEqual(spectator.match.circle.game,started.match.circle.game);
+  mutate(one.code,room=>assert.equal(room.players.find(p=>p.seat===two.seat).direction,0));
+  const passed=await send('leave',one);
+  assert.equal(passed.match.ended,false);
+  assert.equal(passed.match.circle.turn,two.seat);
+  assert(passed.match.circle.untilTick>passed.match.tick);
+  const ended=await send('leave',two);
+  assert.equal(ended.match.ended,true);
+  assert.equal(ended.match.circle.game.result,'not-enough-players');
+});
+
+test('Circle Jerk ends for the whole group on timeout or overheating',()=>{
+  for(const end of ['timeout','too-fast']){
+    const match=newMatch(0,[1,2,3],'circle');
+    const players=match.seats.map(seat=>({seat,game:newPlayer(),direction:0,lease:0}));
+    let time=match.start+ROUND;
+    if(end==='too-fast'){
+      match.circle.game.exertion=20;
+      players[0].lease=90000;
+      players[0].direction=1;
+      time=match.start+STEP;
+    }
+    advance({match,players},time);
+    assert.equal(match.circle.game.result,end);
+    assert.equal(match.ended,true);
+  }
 });
