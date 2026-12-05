@@ -13,8 +13,12 @@ export const ROOM_MODES = {
   rhythm: { min:2, max:8 },
   relay: { min:4, max:8 },
   elimination: { min:3, max:8 },
+  party: { min:3, max:8 },
   ...ARCADE_MODES
 };
+
+const PARTY_MODES=['race','biscuit','marathon','sudden','agreement','tease','blind','roulette'];
+const PARTY_LENGTHS=[3,5,7,10];
 
 const MAX_IDLE = 2 * 60 * 60 * 1000;
 const ATTEMPT_WINDOW = 60_000;
@@ -60,6 +64,7 @@ const roomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), v=
 const active = room => room.players.filter(p=>!p.left);
 const running = room => room.match && !room.match.ended;
 const competing = room => room.bracket && !room.bracket.ended;
+const partyActive = room => room.party && !room.party.ended;
 const eliminationActive = room => room.elimination && !room.elimination.ended;
 const connected = (player, now) => !player.left && now-player.seen<5000;
 const currentPair = room => room.bracket?.current &&
@@ -72,7 +77,7 @@ function roomLimits(room) {
 
 function snapshot(room, player, now, token, revision=0) {
   return reply({code:room.code, seat:player.seat, mode:room.mode, limits:roomLimits(room), bottleVariant:room.bottleVariant,
-    host:active(room)[0]?.seat, protected:!!room.access, now, revision, match:room.match, bracket:room.bracket, bottle:room.bottle, elimination:room.elimination,
+    host:active(room)[0]?.seat, protected:!!room.access, now, revision, match:room.match, bracket:room.bracket, bottle:room.bottle, elimination:room.elimination, party:room.party,
     players:room.players.map(({seat,nickname,game,seen,ready,left,expert})=>({seat,nickname,game,expert,online:!left&&now-seen<5000,ready,left})),
     ...(token ? {token:player.token} : {})});
 }
@@ -137,6 +142,40 @@ function settleElimination(room) {
   eliminateDepartures(room);
 }
 
+function settleParty(room) {
+  const {party,match}=room;
+  if (!partyActive(room)||!match?.ended||match.recorded) return;
+  match.recorded=true;
+  const available=new Set(active(room).map(p=>p.seat));
+  const fieldSize=Object.keys(party.points).length;
+  for(const {seat,rank} of match.placements) {
+    if(available.has(seat)) party.points[seat]+=fieldSize-rank+1;
+  }
+  if(party.round===party.schedule.length) {
+    party.ended=true;
+    const best=Math.max(...active(room).map(p=>party.points[p.seat]));
+    party.champions=active(room).filter(p=>party.points[p.seat]===best).map(p=>p.seat);
+  }
+}
+
+function partySchedule(config, size) {
+  const modes=config.modes.filter(mode=>ROOM_MODES[mode].min<=size);
+  if (!modes.length) return null;
+  const schedule=[];
+  while(schedule.length<config.rounds){
+    const cycle=[...modes];
+    if(config.random) {
+      const rolls=crypto.getRandomValues(new Uint32Array(cycle.length));
+      for(let i=cycle.length-1;i>0;i--){
+        const pick=rolls[i]%(i+1);
+        [cycle[i],cycle[pick]]=[cycle[pick],cycle[i]];
+      }
+    }
+    schedule.push(...cycle);
+  }
+  return schedule.slice(0,config.rounds);
+}
+
 function leaveRoom(room, player) {
   player.left = true;
   player.ready = false;
@@ -195,11 +234,20 @@ export async function roomApi(request, db) {
     if (bottleVariant!==undefined&&!Object.hasOwn(BOTTLE_VARIANTS,bottleVariant)) {
       return fail('Choose a valid bottle variant.',400);
     }
+    let partyConfig;
+    if(mode==='party') {
+      const config=data.party;
+      if(!PARTY_LENGTHS.includes(config?.rounds)||!Array.isArray(config?.modes)||!config.modes.length||
+        config.modes.length>PARTY_MODES.length||!config.modes.every(mode=>PARTY_MODES.includes(mode))) {
+        return fail('Choose a championship length and at least one eligible round format.',400);
+      }
+      partyConfig={rounds:config.rounds,modes:[...new Set(config.modes)],random:config.random===true};
+    }
     const access = data.accessCode==null ? null : await setupAccess(data.accessCode);
     const now = Date.now();
     await db.prepare('DELETE FROM rooms WHERE touched < ?').bind(now-MAX_IDLE).run();
     const player = member(1,now,data.nickname);
-    const room = {code:roomCode(), mode, bottleVariant, players:[player], match:null, bracket:null, nextSeat:2, access};
+    const room = {code:roomCode(), mode, bottleVariant, partyConfig, players:[player], match:null, bracket:null, nextSeat:2, access};
     await db.prepare('INSERT INTO rooms VALUES (?,0,?,?)').bind(room.code,now,JSON.stringify(room)).run();
     return snapshot(room,player,now,true);
   }
@@ -219,8 +267,9 @@ export async function roomApi(request, db) {
     settleBracket(room);
     settleBottle(room.bottle,room.match,active(room).map(p=>p.seat));
     settleElimination(room);
+    settleParty(room);
     if (operation === 'join' && !player) {
-      if (running(room) || competing(room) || eliminationActive(room)) return fail('The room is playing. Try again after the round or tournament.',409);
+      if (running(room) || competing(room) || eliminationActive(room) || partyActive(room)) return fail('The room is playing. Try again after the round or tournament.',409);
       if (active(room).length>=ROOM_MODES[room.mode].max) return fail('This room is full.',409);
       if (!validNickname(data.nickname)) return fail('Use a nickname of up to 24 characters.',400);
       if (room.access && !accessVerified) {
@@ -293,6 +342,15 @@ export async function roomApi(request, db) {
         room.match=null;
         const seats=preparePair(room);
         startMatch(room,seats,now);
+      } else if (room.mode==='party') {
+        const seats=eligible.map(p=>p.seat);
+        if(!partyActive(room)) {
+          const schedule=partySchedule(room.partyConfig,seats.length);
+          if(!schedule) return fail('None of the selected formats support this player count.',409);
+          room.party={schedule,round:0,points:Object.fromEntries(seats.map(seat=>[seat,0])),ended:false};
+        }
+        const mode=room.party.schedule[room.party.round++];
+        startMatch(room,seats,now,mode);
       } else if (room.mode==='bottle') {
         if (!continuing) room.bottle={
           variant:room.bottleVariant??'balanced',round:0,scores:{},appearances:{},champion:null,target:BOTTLE_TARGET
@@ -309,7 +367,17 @@ export async function roomApi(request, db) {
         startMatch(room,seats,now);
       }
     }
-    if (operation==='leave') leaveRoom(room,player);
+    if (operation==='leave') {
+      leaveRoom(room,player);
+      settleParty(room);
+      if (partyActive(room)&&active(room).length<Math.max(2,...room.party.schedule.slice(room.party.round)
+        .map(mode=>ROOM_MODES[mode].min))) {
+        room.party.ended=true;
+        room.party.champions=[];
+        room.party.cancelled=true;
+        if (running(room)) finish(room.match,room.players.filter(p=>room.match.seats.includes(p.seat)),'not-enough-players');
+      }
+    }
     const saved = await saveRoom(db,room,row.revision,now);
     if (saved.meta.changes) return snapshot(room,player,now,operation==='join',row.revision+1);
   }

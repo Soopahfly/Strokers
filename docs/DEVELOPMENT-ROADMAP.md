@@ -59,7 +59,7 @@ Optional abilities: knock, false alarm, double check (longer cooldown), Tea's Re
 Inspector scores successful catches; competitors score successful completion. Combine role scores across rotations, normalising for opportunities. All competitors are adults; keep presentation non-explicit.
 
 ## 4. Party Championship
-Host chooses 3, 5, 7 or 10 rounds and eligible modes, with random or fixed order. Filter modes by roster size and role requirements. Suggested scoring: N points for first, N-1 for second, down to one for last; define tie handling and normalise team/asymmetric modes. Cumulative leaderboard, final trophy, rematches and optional persistent scoreboard.
+Implemented for independent scoring formats. Hosts choose 3, 5, 7 or 10 rounds and select formats in listed or shuffled order. The schedule filters formats by player count. First place earns N points, second earns N-1, and tied players receive equal points for their shared rank. The room shows cumulative points and crowns joint champions for a tied series. A fresh championship can start in the same room.
 Include Spin the Bottle/Bottle Roulette and Mum's Coming multiplayer where compatible.
 
 ## 5. Awards and polish

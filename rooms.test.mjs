@@ -447,3 +447,50 @@ test('Double Trouble requires four players and scores both winning teammates onc
     assert.deepEqual(Object.values(result.bottle.scores),[5,5]);
   }
 });
+
+test('Party Championship builds a roster-safe schedule and scores tied rounds once',async()=>{
+  const {send,mutate}=fixture();
+  const host=await send('create',null,{mode:'party',party:{rounds:3,modes:['race','biscuit','blind']}});
+  const players=[host,...await Promise.all([1,2].map(()=>send('join',null,{code:host.code})))];
+  const [first,second,third]=players;
+  const start=async()=>{
+    await Promise.all(players.map(p=>send('ready',p)));
+    return send('start',host);
+  };
+  for(const [index,mode] of ['race','blind','race'].entries()){
+    const round=await start();
+    assert.equal(round.match.mode,mode);
+    assert.equal(round.party.round,index+1);
+    assert.deepEqual(round.party.schedule,['race','blind','race']);
+    assert.equal((await send('join',null,{code:host.code})).status,409);
+    mutate(host.code,room=>{
+      room.match.tick=tickCount(ROUND)-1;
+      room.match.start=Date.now()-ROUND;
+      for(const p of room.players){
+        p.game.stage=p.seat===third.seat?1:5;
+        p.game.charge=100;
+      }
+    });
+    for(let i=0;i<2;i++){
+      const result=await send('sync',host);
+      assert.equal(result.party.points[first.seat],3*(index+1));
+      assert.equal(result.party.points[second.seat],3*(index+1));
+      assert.equal(result.party.points[third.seat],index+1);
+      if(index===2) assert.deepEqual(new Set(result.party.champions),new Set([first.seat,second.seat]));
+    }
+  }
+  assert.equal((await start()).party.round,1);
+});
+
+test('Party Championship rejects invalid formats and cancels if departures break the schedule',async()=>{
+  const {send}=fixture();
+  const bad=await send('create',null,{mode:'party',party:{rounds:5,modes:['tournament']}});
+  assert.equal(bad.status,400);
+  const host=await send('create',null,{mode:'party',party:{rounds:3,modes:['biscuit']}});
+  const players=[host,...await Promise.all([1,2,3].map(()=>send('join',null,{code:host.code})))];
+  await Promise.all(players.map(p=>send('ready',p)));
+  assert.equal((await send('start',host)).match.mode,'biscuit');
+  const result=await send('leave',players[3]);
+  assert.equal(result.party.cancelled,true);
+  assert.equal(result.match.ended,true);
+});
