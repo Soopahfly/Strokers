@@ -42,6 +42,13 @@ export function newMatch(now, seats, mode = 'duel', players = []) {
     match.duration=ARCADE_MODES[mode].duration??ROUND;
   }
   if (mode==='circle') match.circle={game:newPlayer(),turn:seats[0],untilTick:0};
+  if (mode==='relay') {
+    const midpoint=seats.length/2;
+    match.relay=[seats.slice(0,midpoint),seats.slice(midpoint)].map(group=>({
+      seats:group,game:newPlayer(),turn:group[0],untilTick:0,nextStage:3
+    }));
+  }
+  if (mode==='elimination') match.moves=Object.fromEntries(seats.map(seat=>[seat,0]));
   if (mode==='rhythm') match.rhythm={game:newPlayer(),attempts:0,hits:0};
   return match;
 }
@@ -106,6 +113,49 @@ function advanceCircle(match, players, time, finalTick) {
   match.ended=!!circle.game.result;
 }
 
+function passRelayTurn(match,team,players) {
+  const current=team.seats.indexOf(team.turn);
+  const ordered=[...team.seats.slice(current+1),...team.seats.slice(0,current+1)];
+  const next=ordered.map(seat=>players.find(p=>p.seat===seat&&!p.left)).find(Boolean);
+  if (!next) {
+    team.game.result='forfeit';
+    return;
+  }
+  team.turn=next.seat;
+  team.untilTick=match.tick+tickCount(1250,match.stepMs);
+  next.lease=0;
+}
+
+function settleRelay(match, finalTick=false) {
+  const [a,b]=match.relay.map(team=>team.game);
+  const complete=Number(a.result==='complete')-Number(b.result==='complete');
+  const forfeits=Number(b.result==='forfeit')-Number(a.result==='forfeit');
+  if (!finalTick&&!complete&&!forfeits&&!(a.result&&b.result)) return;
+  const lead=complete||forfeits||a.stage-b.stage;
+  match.winningTeam=lead===0?null:lead>0?0:1;
+  for (const team of match.relay) team.game.result??=finalTick?'timeout':'opponent-finished';
+  match.ended=true;
+}
+
+export function leaveRelay(match,players,seat) {
+  const team=match.relay.find(team=>team.seats.includes(seat));
+  if (team?.turn===seat&&!team.game.result) passRelayTurn(match,team,players);
+  settleRelay(match);
+}
+
+function advanceRelay(match, players, time, finalTick) {
+  for (const team of match.relay) {
+    if (team.game.result||match.tick<=team.untilTick) continue;
+    const player=players.find(p=>p.seat===team.turn&&!p.left);
+    step(team.game,player&&time<=player.lease?player.direction:0);
+    if (!team.game.result&&team.game.stage>=team.nextStage) {
+      team.nextStage+=2;
+      passRelayTurn(match,team,players);
+    }
+  }
+  settleRelay(match,finalTick);
+}
+
 function advanceRhythm(match, players, time, finalTick) {
   const {rhythm}=match;
   const {game}=rhythm;
@@ -142,6 +192,11 @@ export function advance(room, now) {
       if (match.ended) break;
       continue;
     }
+    if (match.relay) {
+      advanceRelay(match,players,time,finalTick);
+      if (match.ended) break;
+      continue;
+    }
     if (match.rhythm) {
       advanceRhythm(match,players,time,finalTick);
       if (match.ended) break;
@@ -154,7 +209,9 @@ export function advance(room, now) {
     }
     for (const player of players) {
       const wasPlaying = !player.game.result;
+      const before=player.game.position;
       step(player.game, time <= player.lease ? player.direction : 0);
+      if (match.moves&&player.game.position!==before) match.moves[player.seat]++;
       if (wasPlaying && player.game.result === 'complete') player.game.finishedAt = match.tick;
     }
     const complete = players.some(player => player.game.result === 'complete');

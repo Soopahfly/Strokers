@@ -197,7 +197,7 @@ const resultText={
   'finished-too-soon':'Disqualified for reaching 8/8.',
   'not-enough-players':'The round ended after players left.'
 };
-const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle',circle:'Circle Jerk',rhythm:'Synchronised Strokers',...Object.fromEntries(Object.entries(ARCADE_MODES).map(([id,mode])=>[id,mode.name]))};
+const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle',circle:'Circle Jerk',rhythm:'Synchronised Strokers',relay:'Relay',elimination:'Premature Elimination',...Object.fromEntries(Object.entries(ARCADE_MODES).map(([id,mode])=>[id,mode.name]))};
 let playerMarkup='', bracketMarkup='', resultsMarkup='';
 const label=seat=>seat===room.seat?'You':room.players.find(p=>p.seat===seat)?.nickname||'Player '+seat;
 function sectionList(element,title,items) {
@@ -216,7 +216,9 @@ function sectionList(element,title,items) {
 function renderRoom(match, bracket, roster, yours) {
   const bottle=room.bottle;
   const circle=match?.circle;
-  const markup=JSON.stringify([room.seat,bottle?.scores,match?.seats,circle?.turn,match?.ended,roster.map(({seat,nickname,online,ready,game})=>[seat,nickname,online,ready,game.stage])]);
+  const series=room.elimination;
+  const relay=match?.relay;
+  const markup=JSON.stringify([room.seat,bottle?.scores,series,relay?.map(team=>[team.turn,team.game.stage]),match?.seats,circle?.turn,match?.ended,roster.map(({seat,nickname,online,ready,game})=>[seat,nickname,online,ready,game.stage])]);
   if(markup!==playerMarkup){
     playerMarkup=markup;
     el('players').replaceChildren(...roster.map(player=>{
@@ -225,7 +227,10 @@ function renderRoom(match, bracket, roster, yours) {
       const name=document.createElement('strong');
       name.textContent=player.seat===room.seat&&player.nickname?player.nickname+' (you)':label(player.seat);
       const value=document.createElement('span');
-      const score=circle ? (match.ended?'Finished':player.seat===circle.turn?'Taking a turn':'Waiting for turn')
+      const teamIndex=relay?.findIndex(team=>team.seats.includes(player.seat));
+      const team=relay?.[teamIndex];
+      const score=team ? 'Team '+(teamIndex+1)+' · '+team.game.stage+'/8'+(!match.ended&&team.turn===player.seat?' · Taking a turn':'')
+        : series&&!series.seats.includes(player.seat)?'Eliminated' : circle ? (match.ended?'Finished':player.seat===circle.turn?'Taking a turn':'Waiting for turn')
         : bottle ? (bottle.scores[player.seat]??0)+' wins' : player.game.stage+'/8';
       const dueling=bottle&&match&&!match.ended&&match.seats.includes(player.seat);
       value.textContent=player.online?(dueling?'Dueling · ':player.ready?'Ready · ':'')+score:'Disconnected';
@@ -235,7 +240,9 @@ function renderRoom(match, bracket, roster, yours) {
   el('room-code').textContent=room.code;
   el('room-mode-name').textContent=modeNames[room.mode]+' · '+roster.length+'/'+room.limits.max+' players'+(room.protected?' · Access code required':'');
   const playing=match&&!match.ended;
-  const help=ARCADE_MODES[room.mode]?.help;
+  const help=room.mode==='relay'?'Two teams race. Control passes at stages 3, 5 and 7.'
+    :room.mode==='elimination'?'First to finish goes out. If time runs out, the player who moved least goes out.'
+    :ARCADE_MODES[room.mode]?.help;
   el('room-mode-help').hidden=!help;
   el('room-mode-help').textContent=help||'';
   el('expert-choice').hidden=room.mode!=='handicap'||!!playing;
@@ -243,15 +250,17 @@ function renderRoom(match, bracket, roster, yours) {
   const inBracket=bracket&&!bracket.ended;
   const pair=inBracket&&bracket.current ? bracket.rounds[bracket.current.round][bracket.current.index] : null;
   const nextSpin=bottle&&bottle.champion==null;
-  el('ready').hidden=!!nextSpin;
-  el('ready').disabled=busy||playing||roster.length<room.limits.min&&!inBracket||!!yours?.ready||!!(pair&&!pair.seats.includes(room.seat));
+  const eligible=series&&!series.ended?roster.filter(p=>series.seats.includes(p.seat)):roster;
+  const minimum=series&&!series.ended?2:room.limits.min;
+  el('ready').hidden=!!nextSpin||!eligible.includes(yours);
+  el('ready').disabled=busy||playing||eligible.length<minimum&&!inBracket||!!yours?.ready||!!(pair&&!pair.seats.includes(room.seat));
   el('ready').textContent=yours?.ready?'Ready':pair?.replays?'Ready for replay':match?.ended&&!inBracket?'Ready for rematch':'Ready up';
   el('start-match').hidden=room.mode==='duel'||room.host!==room.seat||!!playing||!!inBracket;
   el('start-match').disabled=busy||(nextSpin
     ? roster.filter(p=>p.online).length<room.limits.min
-    : roster.length<room.limits.min||!roster.every(p=>p.ready&&p.online));
+    : eligible.length<minimum||room.mode==='relay'&&eligible.length%2!==0||!eligible.every(p=>p.ready&&p.online));
   el('start-match').textContent=room.mode==='bottle'?(nextSpin?'Spin again':'Spin the bottle')
-    :room.mode==='tournament'?'Start tournament':'Start match';
+    :room.mode==='tournament'?'Start tournament':series&&!series.ended?'Start next round':'Start match';
 
   el('bottle').hidden=!bottle;
   if(bottle){
@@ -473,12 +482,15 @@ function drawRoundExtras(now,p,roundKey) {
     drawStreak=0;
     badgerRound=null;
   }
-  const won=room ? room.match?.ended&&((room.match.circle||room.match.rhythm)?room.match.seats.includes(room.seat)&&p.result==='complete':room.match.winner===room.seat)
+  const relay=room?.match?.relay;
+  const won=relay ? room.match.ended&&relay[room.match.winningTeam]?.seats.includes(room.seat)
+    :room?.elimination ? room.elimination.champion===room.seat
+    :room ? room.match?.ended&&((room.match.circle||room.match.rhythm)?room.match.seats.includes(room.seat)&&p.result==='complete':room.match.winner===room.seat)
     : local?.result==='complete';
   const played=!room||room.match?.seats?.includes(room.seat);
   if(room?.match?.ended&&checkedDraw!==roundKey){
     checkedDraw=roundKey;
-    drawStreak=!room.match.circle&&!room.match.rhythm&&room.match.winner==null?drawStreak+1:0;
+    drawStreak=!relay&&!room.elimination&&!room.match.circle&&!room.match.rhythm&&room.match.winner==null?drawStreak+1:0;
     if(drawStreak&&drawStreak%3===0) badgerRound=roundKey;
   }
 
@@ -526,9 +538,24 @@ function render(now) {
     const viewed=spectator?room.players.find(player=>player.seat===match.seats[0]):yours;
     const circle=match?.circle;
     const rhythm=match?.rhythm;
-    p=circle?.game||rhythm?.game||viewed?.game||newPlayer();
-    controlsActive=!!(match&&!match.ended&&isContestant&&!p.result&&(!circle||circle.turn===room.seat));
-    if(circle) {
+    const team=match?.relay?.find(team=>team.seats.includes(room.seat))||match?.relay?.[0];
+    p=team?.game||circle?.game||rhythm?.game||viewed?.game||newPlayer();
+    controlsActive=!!(match&&!match.ended&&isContestant&&!p.result&&(!circle||circle.turn===room.seat)&&(!team||team.turn===room.seat&&match.tick>=team.untilTick));
+    if(team) {
+      const teamNumber=match.relay.indexOf(team)+1;
+      elapsed=match.ended?match.tick*(match.stepMs??100):Date.now()+difference-match.start;
+      if(match.ended) status=match.winningTeam==null?'Relay draw.':'Team '+(match.winningTeam+1)+' wins the relay.';
+      else if(elapsed<0) status='Relay starts in '+Math.max(1,Math.ceil(-elapsed/1000));
+      else if(p.result) status=(resultText[p.result]||'Team out.')+' Waiting for the other team.';
+      else status='Team '+teamNumber+' · '+(team.turn===room.seat
+        ? match.tick<team.untilTick?'Get ready to take over.':'Your turn.'
+        : label(team.turn)+' is taking a turn.');
+    }else if(match?.ended&&room.elimination) {
+      const series=room.elimination;
+      status=series.ended ? label(series.champion)+' wins the series.'
+        : match.eliminated==null ? 'Simultaneous finish. Replay the round.'
+        : label(match.eliminated)+' is out. Remaining players can ready up.';
+    }else if(circle) {
       elapsed=match.ended?match.tick*(match.stepMs??100):Date.now()+difference-match.start;
       if(match.ended) status=p.result==='complete'?'Everyone wins! The circle reached 8/8.':resultText[p.result];
       else if(elapsed<0) status='Shared round starts in '+Math.max(1,Math.ceil(-elapsed/1000));
