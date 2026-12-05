@@ -48,6 +48,7 @@
         <option value="race">Free-for-all · 3–8 players</option>
         <option value="biscuit">Soggy Biscuit · 4–8 players</option>
         <option value="tournament">Tournament · 4–8 players</option>
+        <option value="party">Party Championship · 3–8 players</option>
         <option value="bottle">Spin the Bottle · 3–8 players</option>
         <option value="relay">Relay · 4, 6 or 8 players</option>
         <option value="elimination">Premature Elimination · 3–8 players</option>
@@ -64,6 +65,18 @@
         </optgroup>
       </select>
       <p id="create-mode-help" hidden></p>
+      <div id="party-format-field" hidden>
+        <label for="party-rounds">Rounds</label>
+        <select id="party-rounds"><option>3</option><option selected>5</option><option>7</option><option>10</option></select>
+        <label for="party-modes">Round formats (played in this order)</label>
+        <select id="party-modes" multiple size="4">
+          <option value="race" selected>Free-for-all</option><option value="biscuit">Soggy Biscuit</option>
+          <option value="marathon">Marathon</option><option value="sudden" selected>Sudden Death</option>
+          <option value="agreement">Gentleman’s Agreement</option><option value="tease">The Tease</option>
+          <option value="blind" selected>Blind Stroker</option><option value="roulette">Stroker Roulette</option>
+        </select>
+        <label class="room-access"><input id="party-random" type="checkbox"> Shuffle round formats</label>
+      </div>
       <div id="bottle-format-field" hidden>
         <label for="bottle-format">Bottle variant</label>
         <select id="bottle-format"></select>
@@ -98,6 +111,7 @@
           <select id="bottle-opponent"></select>
         </div>
       </section>
+      <section id="party" hidden aria-label="Championship leaderboard"></section>
       <section id="bracket" hidden aria-label="Tournament bracket"></section>
       <section id="placements" hidden aria-label="Round placements"></section>
       <button id="ready" type="button">Ready up</button>

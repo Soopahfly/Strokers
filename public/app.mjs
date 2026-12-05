@@ -116,6 +116,7 @@ el('bottle-format').replaceChildren(...Object.entries(BOTTLE_VARIANTS).map(([id,
   variant.name+(variant.min===4?' · 4–8 players':''),id
 )));
 el('room-mode').onchange=()=>{
+  el('party-format-field').hidden=el('room-mode').value!=='party';
   el('bottle-format-field').hidden=el('room-mode').value!=='bottle';
   const help=ARCADE_MODES[el('room-mode').value]?.help;
   el('create-mode-help').textContent=help||'';
@@ -131,7 +132,12 @@ el('create').onclick=()=>{
     el('create-access').focus();
     return;
   }
-  joinRoom('create',{mode:el('room-mode').value,nickname:el('nickname').value,accessCode,bottleVariant:el('bottle-format').value});
+  const mode=el('room-mode').value;
+  const party=mode==='party'?{
+    rounds:Number(el('party-rounds').value),modes:[...el('party-modes').selectedOptions].map(option=>option.value),
+    random:el('party-random').checked
+  }:undefined;
+  joinRoom('create',{mode,nickname:el('nickname').value,accessCode,bottleVariant:el('bottle-format').value,party});
 };
 el('join').onsubmit=event=>{
   event.preventDefault();
@@ -202,7 +208,7 @@ const resultText={
   'finished-too-soon':'Disqualified for reaching 8/8.',
   'not-enough-players':'The round ended after players left.'
 };
-const modeNames={duel:'Head to head',race:'Free-for-all',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle',circle:'Circle Jerk',rhythm:'Synchronised Strokers',relay:'Relay',elimination:'Premature Elimination',...Object.fromEntries(Object.entries(ARCADE_MODES).map(([id,mode])=>[id,mode.name]))};
+const modeNames={duel:'Head to head',race:'Free-for-all',party:'Party Championship',biscuit:'Soggy Biscuit',tournament:'Tournament',bottle:'Spin the Bottle',circle:'Circle Jerk',rhythm:'Synchronised Strokers',relay:'Relay',elimination:'Premature Elimination',...Object.fromEntries(Object.entries(ARCADE_MODES).map(([id,mode])=>[id,mode.name]))};
 let playerMarkup='', bracketMarkup='', resultsMarkup='';
 const label=seat=>seat===room.seat?'You':room.players.find(p=>p.seat===seat)?.nickname||'Player '+seat;
 function sectionList(element,title,items) {
@@ -286,8 +292,22 @@ function renderRoom(match, bracket, roster, yours) {
     ? roster.filter(p=>p.online).length<room.limits.min
     : eligible.length<minimum||room.mode==='relay'&&eligible.length%2!==0||!eligible.every(p=>p.ready&&p.online));
   el('start-match').textContent=room.mode==='bottle'?(pick?'Challenge opponent':nextSpin?'Spin again':'Spin the bottle')
-    :room.mode==='tournament'?'Start tournament':series&&!series.ended?'Start next round':'Start match';
+    :room.mode==='tournament'?'Start tournament':(series&&!series.ended||room.party&&!room.party.ended)?'Start next round':'Start match';
 
+  const party=room.party;
+  el('party').hidden=!party;
+  if(party){
+    const heading='Round '+party.round+'/'+party.schedule.length+' · '+modeNames[match.mode];
+    const scores=roster.filter(p=>Object.hasOwn(party.points,p.seat))
+      .sort((a,b)=>party.points[b.seat]-party.points[a.seat]);
+    const items=scores.map(p=>({text:label(p.seat)+' · '+party.points[p.seat]+' pts'}));
+    const panel=el('party');
+    const key=JSON.stringify([heading,items]);
+    if(panel.dataset.content!==key){
+      panel.dataset.content=key;
+      sectionList(panel,heading,items);
+    }
+  }
   el('bottle').hidden=!bottle;
   if(bottle){
     el('bottle-target').textContent=bottle.target;
@@ -514,13 +534,14 @@ function drawRoundExtras(now,p,roundKey) {
   }
   const relay=room?.match?.relay;
   const won=relay ? room.match.ended&&relay[room.match.winningTeam]?.seats.includes(room.seat)
+    :room?.party ? room.party.champions?.includes(room.seat)
     :room?.elimination ? room.elimination.champion===room.seat
     :room ? room.match?.ended&&((room.match.circle||room.match.rhythm)?room.match.seats.includes(room.seat)&&p.result==='complete':room.match.winner===room.seat)
     : local?.result==='complete';
   const played=!room||room.match?.seats?.includes(room.seat);
   if(room?.match?.ended&&checkedDraw!==roundKey){
     checkedDraw=roundKey;
-    drawStreak=!relay&&!room.elimination&&!room.match.circle&&!room.match.rhythm&&room.match.winner==null?drawStreak+1:0;
+    drawStreak=!relay&&!room.party&&!room.elimination&&!room.match.circle&&!room.match.rhythm&&room.match.winner==null?drawStreak+1:0;
     if(drawStreak&&drawStreak%3===0) badgerRound=roundKey;
   }
 
@@ -584,6 +605,11 @@ function render(now) {
       else status='Team '+teamNumber+' · '+(team.turn===room.seat
         ? match.tick<team.untilTick?'Get ready to take over.':'Your turn.'
         : label(team.turn)+' is taking a turn.');
+    }else if(match?.ended&&room.party) {
+      const party=room.party;
+      status=party.cancelled?'The championship ended after players left.'
+        :party.ended?party.champions.map(label).join(' & ')+' won the championship.'
+        :'Next round: '+modeNames[party.schedule[party.round]]+'. Ready up to continue.';
     }else if(match?.ended&&room.elimination) {
       const series=room.elimination;
       status=series.ended ? label(series.champion)+' wins the series.'
