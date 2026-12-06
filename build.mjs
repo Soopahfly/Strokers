@@ -63,7 +63,7 @@ export default { async fetch(request, env) {
       .replace('<!-- CAMEO_TEST_BUTTONS -->',env?.devTestControls
         ? '<button id="spuff" class="secondary" type="button">Spuff</button><button id="kingy" class="secondary" type="button">Kingy</button>' : '')
       .replace('<!-- KINGY_CAMEO -->',env?.devTestControls
-        ? '<div id="kingy-overlay" aria-hidden="true"><div id="kingy-cameo" hidden><span id="kingy-phrase"></span><img src="/kingy-cameo.png" alt=""></div></div>' : '')
+        ? '<div id="kingy-cameo" hidden><span id="kingy-phrase"></span><img src="/kingy-cameo.png" alt=""></div>' : '')
     : asset.body;
   return new Response(request.method==='HEAD'?null:body,{headers:{
     'Content-Type':asset.type,
