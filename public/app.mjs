@@ -13,7 +13,7 @@ let doorWatch=null;
 let guided=false, guideStarted=false, practiceDirection=0;
 let display;
 let painted='', room=null, token=null, local=null, soloFrom=0, soloTick=0, difference=0;
-let sound=null, musicOn=false, melody=0, musicAt=0;
+let sound=null, musicOn=true, melody=0, musicAt=0;
 let tune=[];
 fetch('/tune.json').then(r=>r.json()).then(data=>{tune=data;}).catch(()=>{});
 const held=new Set();
@@ -213,15 +213,25 @@ el('spuff').onclick=()=>{
     spuffVoice.play().catch(()=>{});
   }
 };
-el('sound').onclick=async()=>{
-  try{
-    sound??=new AudioContext();
-    await sound.resume();
-    musicOn=!musicOn;
-    if(!musicOn) spuffVoice.pause();
-    el('sound').ariaPressed=String(musicOn);
-    el('sound').textContent=musicOn?'Sound on':'Sound off';
-  }catch{notice('Audio is unavailable in this browser.');}
+async function resumeSound() {
+  sound??=new AudioContext();
+  if(sound.state!=='running') await sound.resume();
+}
+
+function unlockSound(event) {
+  if(musicOn&&sound?.state!=='running'&&!event.target.closest?.('#sound')){
+    resumeSound().catch(()=>{});
+  }
+}
+window.addEventListener('click',unlockSound,{capture:true});
+window.addEventListener('keydown',unlockSound,{capture:true});
+
+el('sound').onclick=()=>{
+  musicOn=!musicOn;
+  if(musicOn) resumeSound().catch(()=>notice('Audio is unavailable in this browser.'));
+  else spuffVoice.pause();
+  el('sound').ariaPressed=String(musicOn);
+  el('sound').textContent=musicOn?'Sound on':'Sound off';
 };
 const resultText={
   complete:'Full progress!',
@@ -805,7 +815,7 @@ function render(now) {
     painted=key;
   }
   drawRoundExtras(now,p,roundKey);
-  if(musicOn&&tune.length&&elapsed>=0&&!p.result&&(local||room?.match&&!room.match.ended)&&now>=musicAt){
+  if(musicOn&&sound?.state==='running'&&tune.length&&elapsed>=0&&!p.result&&(local||room?.match&&!room.match.ended)&&now>=musicAt){
     const [pitch,duration]=tune[melody++%tune.length];
     const note=sound.createOscillator(), gain=sound.createGain(), start=sound.currentTime;
     note.type='square';note.frequency.value=261.63*2**(pitch/12);
