@@ -74,6 +74,26 @@ Spin the Bottle offers Balanced Bottle (favours players with fewer turns), Class
 
 To test multiplayer locally, open the same server in separate browser profiles, or use a regular window and a private window. For remote play, every player needs access to the same running deployment. On a private ChatGPT Site, grant players Site access before sharing the room link.
 
+## OptiPlex dev deployments
+
+The **Deploy OptiPlex dev** GitHub Actions workflow verifies the selected `main` commit and updates the `optiplex-dev` request tag. A user timer on the OptiPlex polls that tag over HTTPS. The host applies requests from `main` to the existing dev worktree, waits for the container to become healthy, and keeps the dev room volume and HTTPS origin. The timer uses the `strokers-room-test` Compose project on port 8086.
+
+Run this one-time setup on the OptiPlex as the existing account that can run Docker. The dev worktree must be at `~/Strokers-room-test`.
+
+```sh
+cd ~/Strokers-room-test
+git fetch origin main
+git switch --detach FETCH_HEAD
+install -Dm755 scripts/optiplex/deploy-dev.sh ~/.local/bin/strokers-deploy-dev
+install -Dm644 scripts/optiplex/strokers-dev-deploy.service ~/.config/systemd/user/strokers-dev-deploy.service
+install -Dm644 scripts/optiplex/strokers-dev-deploy.timer ~/.config/systemd/user/strokers-dev-deploy.timer
+sudo loginctl enable-linger "$(id -un)"
+systemctl --user daemon-reload
+systemctl --user enable --now strokers-dev-deploy.timer
+```
+
+For each update, choose **Actions → Deploy OptiPlex dev → Run workflow** on `main`. GitHub workflow success means a request is queued. Check the dev site's footer for the deployed build or read the OptiPlex deployment log with `journalctl --user -u strokers-dev-deploy -n 30`. The timer retries a failed build. To go back to manual deployments, stop it with `systemctl --user disable --now strokers-dev-deploy.timer`.
+
 ## Build and test
 
 ```sh

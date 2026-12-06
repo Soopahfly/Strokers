@@ -1,0 +1,9 @@
+[Unit]
+Description=Check GitHub for Strokers dev deployment requests
+
+[Timer]
+OnStartupSec=30s
+OnUnitInactiveSec=60s
+
+[Install]
+WantedBy=timers.target
