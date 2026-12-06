@@ -55,7 +55,10 @@ export default { async fetch(request, env) {
   if (!['GET','HEAD'].includes(request.method)) return new Response('Method not allowed',{status:405});
   const asset = Object.hasOwn(files,path) && files[path];
   if (!asset) return new Response('Not found',{status:404});
-  const body = asset.binary ? Uint8Array.from(atob(asset.body), v => v.charCodeAt(0)) : asset.body;
+  const body = asset.binary ? Uint8Array.from(atob(asset.body), v => v.charCodeAt(0))
+    : path==='/' ? asset.body.replace('<!-- SPUFF_TEST_BUTTON -->',env?.spuffTestButton
+      ? '<button id="spuff" class="secondary" type="button">Spuff</button>' : '')
+    : asset.body;
   return new Response(request.method==='HEAD'?null:body,{headers:{
     'Content-Type':asset.type,
     'Cache-Control':'no-cache',
