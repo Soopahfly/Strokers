@@ -12,6 +12,8 @@ for(const [path,type] of [
   ['public/spuff.png','image/png'],
   ['public/spuff.mp3','audio/mpeg'],
   ['public/kingy-cameo.png','image/png'],
+  ['public/kingy-bubble-wank.png','image/png'],
+  ['public/kingy-bubble-get-in-the-sea.png','image/png'],
   ['public/kingy-wank.mp3','audio/mpeg'],
   ['public/kingy-get-in-the-sea.mp3','audio/mpeg'],
   ['public/style.css','text/css; charset=utf-8'],
@@ -66,7 +68,7 @@ export default { async fetch(request, env) {
       .replace('<!-- CAMEO_TEST_BUTTONS -->',env?.devTestControls
         ? '<button id="spuff" class="secondary" type="button">Spuff</button><button id="kingy" class="secondary" type="button">Kingy</button>' : '')
       .replace('<!-- KINGY_CAMEO -->',env?.devTestControls
-        ? '<img id="kingy-cameo" src="/kingy-cameo.png" alt="" hidden><span id="kingy-phrase" hidden></span>' : '')
+        ? '<img id="kingy-cameo" src="/kingy-cameo.png" alt="" hidden><img id="kingy-phrase" alt="" hidden>' : '')
     : asset.body;
   return new Response(request.method==='HEAD'?null:body,{headers:{
     'Content-Type':asset.type,

@@ -241,12 +241,14 @@ el('spuff')?.addEventListener('click',playSpuff);
 const kingyButton=el('kingy');
 if(kingyButton){
   const lines=[
-    {text:'Wank!',voice:new Audio('/kingy-wank.mp3')},
-    {text:'Get in the sea!',voice:new Audio('/kingy-get-in-the-sea.mp3')}
+    {id:'wank',text:'Wank!',voice:new Audio('/kingy-wank.mp3')},
+    {id:'get-in-the-sea',text:'Get in the sea!',voice:new Audio('/kingy-get-in-the-sea.mp3')}
   ];
   kingyButton.onclick=()=>{
-    const {text,voice}=lines[Math.floor(Math.random()*lines.length)];
-    kingyPhrase.textContent=text;
+    const {id,text,voice}=lines[Math.floor(Math.random()*lines.length)];
+    kingyPhrase.src='/kingy-bubble-'+id+'.png';
+    kingyPhrase.dataset.line=id;
+    kingyPhrase.alt=text;
     playCameo(kingyPortrait,voice);
   };
 }
