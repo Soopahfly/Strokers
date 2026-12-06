@@ -201,28 +201,48 @@ function startSolo(mode) {
 el('solo').onclick=()=>startSolo('classic');
 el('guided').onclick=()=>startSolo('guided');
 el('door-solo').onclick=()=>startSolo('door');
-let spuffAnimation, spuffRound;
+let cameoAnimation, activeVoice, spuffRound;
 const spuffVoice=new Audio('/spuff.mp3');
-spuffVoice.preload='auto';
-function playSpuff(){
-  const cameo=el('spuff-cameo');
-  spuffAnimation?.cancel();
+
+function playCameo(cameo, voice) {
+  if(cameoAnimation){
+    cameoAnimation.effect.target.hidden=true;
+    cameoAnimation.cancel();
+  }
+  activeVoice?.pause();
   cameo.hidden=false;
   const aside='translateX(100%)';
   const visible='translateX(0)';
   const keyframes=reducedMotion.matches
     ? [{transform:visible},{transform:visible}]
     : [{transform:aside},{transform:visible,offset:.15},{transform:visible,offset:.8},{transform:aside}];
-  spuffAnimation=cameo.animate(keyframes,{duration:1400});
-  spuffAnimation.onfinish=()=>{cameo.hidden=true;};
+  cameoAnimation=cameo.animate(keyframes,{duration:1400});
+  cameoAnimation.onfinish=()=>{cameo.hidden=true;};
 
   if(musicOn){
-    spuffVoice.currentTime=0;
-    spuffVoice.play().catch(()=>{});
+    activeVoice=voice;
+    voice.currentTime=0;
+    voice.play().catch(()=>{});
   }
 }
 
+function playSpuff() {
+  playCameo(el('spuff-cameo'),spuffVoice);
+}
 el('spuff')?.addEventListener('click',playSpuff);
+
+const kingyButton=el('kingy');
+if(kingyButton){
+  const lines=[
+    {text:'Wank!',voice:new Audio('/kingy-wank.mp3')},
+    {text:'Get in the sea!',voice:new Audio('/kingy-get-in-the-sea.mp3')}
+  ];
+  kingyButton.onclick=()=>{
+    const {text,voice}=lines[Math.floor(Math.random()*lines.length)];
+    el('kingy-phrase').textContent=text;
+    playCameo(el('kingy-cameo'),voice);
+  };
+}
 
 async function resumeSound() {
   sound??=new AudioContext();
@@ -240,7 +260,7 @@ window.addEventListener('keydown',unlockSound,{capture:true});
 el('sound').onclick=()=>{
   musicOn=!musicOn;
   if(musicOn) resumeSound().catch(()=>notice('Audio is unavailable in this browser.'));
-  else spuffVoice.pause();
+  else activeVoice?.pause();
   el('sound').ariaPressed=String(musicOn);
   el('sound').textContent=musicOn?'Sound on':'Sound off';
 };
