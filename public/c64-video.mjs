@@ -102,10 +102,21 @@ function draw(asset, chars, colors, position) {
   }
   return frame;
 }
-export function rgba(indexes) {
+export const CYLINDER_COLOURS = {
+  original:PALETTE[10],
+  peach:0xe7ab88,
+  tan:0xbe835f,
+  brown:0x995d43,
+  deep:0x74463b
+};
+
+export function rgba(indexes, cylinderColour=CYLINDER_COLOURS.original) {
   const out=new Uint8ClampedArray(indexes.length*4);
+  const customColour=cylinderColour!==CYLINDER_COLOURS.original;
   for(let i=0;i<indexes.length;i++){
-    const p=PALETTE[indexes[i]];
+    // The cylinder ends where its shaft meets the scenery under the hand.
+    const cylinder=customColour&&indexes[i]===10&&i<172*WIDTH&&i%WIDTH>=112&&i%WIDTH<176;
+    const p=cylinder?cylinderColour:PALETTE[indexes[i]];
     const o=4*i;
     out[o]=p>>16;out[o+1]=(p>>8)&255;out[o+2]=p&255;out[o+3]=255;
   }

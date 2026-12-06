@@ -34,3 +34,23 @@ test('start and idle timeout match the original C64 pixels',()=>{
   assert.equal(clockMarks(2560,31000),1);
   assert.equal(clockMarks(30972,31000),12);
 });
+
+test('custom cylinder colours leave the face, sprites, scenery and red warning pixels alone',()=>{
+  const tan=0xbe835f;
+  for(const state of [{stage:0,position:4},{stage:1,position:1},{stage:8,position:2},{stage:4,warning:true}]){
+    const frame=videoFrame(asset,state);
+    const original=rgba(frame);
+    const custom=rgba(frame,tan);
+    let changed=0;
+    for(let i=0;i<frame.length;i++){
+      const offset=i*4;
+      const altered=original[offset]!==custom[offset]||original[offset+1]!==custom[offset+1]||original[offset+2]!==custom[offset+2];
+      if(!altered) continue;
+      changed++;
+      assert.equal(frame[i],10);
+      assert(i%WIDTH>=112&&i%WIDTH<176&&Math.floor(i/WIDTH)<172);
+      assert.equal(custom[offset],tan>>16);
+    }
+    if(!state.warning) assert(changed>100);
+  }
+});
