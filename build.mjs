@@ -10,6 +10,7 @@ files[scenePath] = {type:'application/octet-stream',binary:true,body:scene.toStr
 for(const [path,type] of [
   ['public/index.html','text/html; charset=utf-8'],
   ['public/spuff.png','image/png'],
+  ['public/spuff.mp3','audio/mpeg'],
   ['public/style.css','text/css; charset=utf-8'],
   ['public/app.mjs','text/javascript; charset=utf-8'],
   ['public/door-watch.mjs','text/javascript; charset=utf-8'],
@@ -20,7 +21,7 @@ for(const [path,type] of [
   ['public/c64-title.bin','application/octet-stream'],
   ['public/c64-video.mjs','text/javascript; charset=utf-8']
 ]) {
-  const binary=path.endsWith('.bin')||type==='image/png';
+  const binary=/\.(bin|png|mp3)$/.test(path);
   const key=path.endsWith('index.html')?'/':'/'+path.split('/').at(-1);
   const body=(await readFile(path)).toString(binary?'base64':'utf8');
   files[key]={type,binary,body:key==='/app.mjs'?body.replace('/c64-scene.bin',scenePath):body};

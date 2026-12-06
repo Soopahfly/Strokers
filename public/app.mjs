@@ -194,7 +194,8 @@ el('solo').onclick=()=>startSolo('classic');
 el('guided').onclick=()=>startSolo('guided');
 el('door-solo').onclick=()=>startSolo('door');
 let spuffAnimation;
-let spuffVoice;
+const spuffVoice=new Audio('/spuff.mp3');
+spuffVoice.preload='auto';
 el('spuff').onclick=()=>{
   const cameo=el('spuff-cameo');
   spuffAnimation?.cancel();
@@ -207,14 +208,9 @@ el('spuff').onclick=()=>{
   spuffAnimation=cameo.animate(keyframes,{duration:1400});
   spuffAnimation.onfinish=()=>{cameo.hidden=true;};
 
-  if(musicOn&&'speechSynthesis' in window&&'SpeechSynthesisUtterance' in window){
-    if(spuffVoice) speechSynthesis.cancel();
-    const voice=new SpeechSynthesisUtterance('Spuff!');
-    voice.lang='en-IE';
-    voice.voice=speechSynthesis.getVoices().find(voice=>voice.lang.toLowerCase()==='en-ie')??null;
-    voice.onend=voice.onerror=()=>{if(spuffVoice===voice) spuffVoice=null;};
-    spuffVoice=voice;
-    speechSynthesis.speak(voice);
+  if(musicOn){
+    spuffVoice.currentTime=0;
+    spuffVoice.play().catch(()=>{});
   }
 };
 el('sound').onclick=async()=>{
@@ -222,7 +218,7 @@ el('sound').onclick=async()=>{
     sound??=new AudioContext();
     await sound.resume();
     musicOn=!musicOn;
-    if(!musicOn&&spuffVoice) speechSynthesis.cancel();
+    if(!musicOn) spuffVoice.pause();
     el('sound').ariaPressed=String(musicOn);
     el('sound').textContent=musicOn?'Sound on':'Sound off';
   }catch{notice('Audio is unavailable in this browser.');}
