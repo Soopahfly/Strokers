@@ -1,6 +1,6 @@
 import {ARCADE_MODES} from '/arcade-modes.mjs';
 import {practiceCue} from '/practice.mjs';
-import {STEP,ROUND,SOLO_ROUND,newPlayer,step,tickCount} from '/game.mjs';
+import {STEP,ROUND,SOLO_ROUND,newPlayer,step,tickCount,isLastSecondWin} from '/game.mjs';
 import {DOOR_ROUND,newDoorWatch,stepDoorWatch,doorCue} from '/door-watch.mjs';
 import {BOTTLE_VARIANTS} from '/bottle.mjs';
 import {WIDTH,HEIGHT,SCENE_BYTES,createDisplay,clockMarks,rgba,cylinderTip,createConfetti} from '/c64-video.mjs';
@@ -193,10 +193,10 @@ function startSolo(mode) {
 el('solo').onclick=()=>startSolo('classic');
 el('guided').onclick=()=>startSolo('guided');
 el('door-solo').onclick=()=>startSolo('door');
-let spuffAnimation;
+let spuffAnimation, spuffRound;
 const spuffVoice=new Audio('/spuff.mp3');
 spuffVoice.preload='auto';
-el('spuff').onclick=()=>{
+function playSpuff(){
   const cameo=el('spuff-cameo');
   spuffAnimation?.cancel();
   cameo.hidden=false;
@@ -212,7 +212,9 @@ el('spuff').onclick=()=>{
     spuffVoice.currentTime=0;
     spuffVoice.play().catch(()=>{});
   }
-};
+}
+el('spuff').onclick=playSpuff;
+
 async function resumeSound() {
   sound??=new AudioContext();
   if(sound.state!=='running') await sound.resume();
@@ -813,6 +815,10 @@ function render(now) {
     sceneFrame=display({...p,expired,hideClock,hideProgress},roundKey);
     ctx.putImageData(new ImageData(rgba(sceneFrame),WIDTH,HEIGHT),0,0);
     painted=key;
+  }
+  if(!coaching&&spuffRound!==roundKey&&isLastSecondWin(p,duration*1000,soloTick,room)){
+    spuffRound=roundKey;
+    playSpuff();
   }
   drawRoundExtras(now,p,roundKey);
   if(musicOn&&sound?.state==='running'&&tune.length&&elapsed>=0&&!p.result&&(local||room?.match&&!room.match.ended)&&now>=musicAt){

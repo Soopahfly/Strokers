@@ -74,6 +74,10 @@ Spin the Bottle offers Balanced Bottle (favours players with fewer turns), Class
 
 To test multiplayer locally, open the same server in separate browser profiles, or use a regular window and a private window. For remote play, every player needs access to the same running deployment. On a private ChatGPT Site, grant players Site access before sharing the room link.
 
+### Spuff cameo
+
+Win a timed round at stage 8 with two seconds or less left to trigger the cameo. The **Spuff** button also plays it on demand.
+
 ## OptiPlex dev deployments
 
 The **Deploy OptiPlex dev** GitHub Actions workflow verifies the selected `main` commit and updates the `optiplex-dev` request tag. A user timer on the OptiPlex polls that tag over HTTPS. The host applies requests from `main` to the existing dev worktree, waits for the container to become healthy, and keeps the dev room volume and HTTPS origin. The timer uses the `strokers-room-test` Compose project on port 8086.

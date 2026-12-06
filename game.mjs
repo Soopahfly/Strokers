@@ -5,6 +5,21 @@ export const STEP = 1000 / 12;
 export const ROUND = 90_000;
 export const SOLO_ROUND = 31_000;
 export const tickCount = (elapsed, stepMs = STEP) => Math.floor(elapsed / stepMs + 1e-9);
+export function isLastSecondWin(game, duration, soloTick, room) {
+  if(game.result!=='complete'||game.stage!==8) return false;
+  if(!room) return duration-Math.round(soloTick*STEP)<=2000;
+
+  const {match,seat}=room;
+  if(!match?.ended||!match.seats?.includes(seat)||match.mode==='elimination') return false;
+  if(match.relay) {
+    if(!match.relay[match.winningTeam]?.seats.includes(seat)) return false;
+  } else if(!match.circle&&!match.rhythm&&match.winner!==seat) {
+    return false;
+  }
+  const finishTick=game.finishedAt??match.tick;
+  return duration-Math.round(finishTick*(match.stepMs??100))<=2000;
+}
+
 export function newPlayer() {
   // The original BASIC initializes $30FA to 1 and $30FD to 4.
   return { stage: 1, position: 1, charge: 100, exertion: 0, warning: false, result: null };
