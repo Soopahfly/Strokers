@@ -213,7 +213,6 @@ function playSpuff(){
     spuffVoice.play().catch(()=>{});
   }
 }
-el('spuff').onclick=playSpuff;
 
 async function resumeSound() {
   sound??=new AudioContext();

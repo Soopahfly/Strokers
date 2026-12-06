@@ -76,7 +76,7 @@ To test multiplayer locally, open the same server in separate browser profiles, 
 
 ### Spuff cameo
 
-Win a timed round at stage 8 with two seconds or less left to trigger the cameo. The **Spuff** button also plays it on demand.
+Win a timed round at stage 8 with two seconds or less left to trigger the cameo.
 
 ## OptiPlex dev deployments
 
