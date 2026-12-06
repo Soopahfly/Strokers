@@ -204,20 +204,27 @@ el('door-solo').onclick=()=>startSolo('door');
 let cameoAnimation, activeVoice, spuffRound;
 const spuffVoice=new Audio('/spuff.mp3');
 
-function playCameo(cameo, voice) {
-  if(cameoAnimation){
-    cameoAnimation.effect.target.hidden=true;
-    cameoAnimation.cancel();
-  }
+const cameoActor=el('cameo-actor');
+const spuffPortrait=el('spuff-cameo');
+const kingyPortrait=el('kingy-cameo');
+const kingyPhrase=el('kingy-phrase');
+
+function playCameo(portrait, voice) {
+  cameoAnimation?.cancel();
   activeVoice?.pause();
-  cameo.hidden=false;
+  spuffPortrait.hidden=portrait!==spuffPortrait;
+  if(kingyPortrait){
+    kingyPortrait.hidden=portrait!==kingyPortrait;
+    kingyPhrase.hidden=kingyPortrait.hidden;
+  }
+  cameoActor.hidden=false;
   const aside='translate(100%, 45%)';
   const visible='translate(0, 0)';
   const keyframes=reducedMotion.matches
     ? [{transform:visible},{transform:visible}]
     : [{transform:aside},{transform:visible,offset:.15},{transform:visible,offset:.8},{transform:aside}];
-  cameoAnimation=cameo.animate(keyframes,{duration:1400});
-  cameoAnimation.onfinish=()=>{cameo.hidden=true;};
+  cameoAnimation=cameoActor.animate(keyframes,{duration:1400});
+  cameoAnimation.onfinish=()=>{cameoActor.hidden=true;};
 
   if(musicOn){
     activeVoice=voice;
@@ -227,7 +234,7 @@ function playCameo(cameo, voice) {
 }
 
 function playSpuff() {
-  playCameo(el('spuff-cameo'),spuffVoice);
+  playCameo(spuffPortrait,spuffVoice);
 }
 el('spuff')?.addEventListener('click',playSpuff);
 
@@ -239,8 +246,8 @@ if(kingyButton){
   ];
   kingyButton.onclick=()=>{
     const {text,voice}=lines[Math.floor(Math.random()*lines.length)];
-    el('kingy-phrase').textContent=text;
-    playCameo(el('kingy-cameo'),voice);
+    kingyPhrase.textContent=text;
+    playCameo(kingyPortrait,voice);
   };
 }
 
