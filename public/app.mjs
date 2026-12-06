@@ -211,8 +211,8 @@ function playCameo(cameo, voice) {
   }
   activeVoice?.pause();
   cameo.hidden=false;
-  const aside='translateX(100%)';
-  const visible='translateX(0)';
+  const aside='translate(100%, 45%)';
+  const visible='translate(0, 0)';
   const keyframes=reducedMotion.matches
     ? [{transform:visible},{transform:visible}]
     : [{transform:aside},{transform:visible,offset:.15},{transform:visible,offset:.8},{transform:aside}];
