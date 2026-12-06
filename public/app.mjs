@@ -3,10 +3,18 @@ import {practiceCue} from '/practice.mjs';
 import {STEP,ROUND,SOLO_ROUND,newPlayer,step,tickCount,isLastSecondWin} from '/game.mjs';
 import {DOOR_ROUND,newDoorWatch,stepDoorWatch,doorCue} from '/door-watch.mjs';
 import {BOTTLE_VARIANTS} from '/bottle.mjs';
-import {WIDTH,HEIGHT,SCENE_BYTES,createDisplay,clockMarks,rgba,cylinderTip,createConfetti} from '/c64-video.mjs';
+import {WIDTH,HEIGHT,SCENE_BYTES,CYLINDER_COLOURS,createDisplay,clockMarks,rgba,cylinderTip,createConfetti} from '/c64-video.mjs';
 const el = id => document.getElementById(id);
 const canvas=el('scene'), ctx=canvas.getContext('2d');
 const confettiContext=el('confetti').getContext('2d');
+const colourPicker=el('cylinder-colour');
+try {
+  const saved=localStorage.getItem('strokers-cylinder-colour');
+  if(Object.hasOwn(CYLINDER_COLOURS,saved)) colourPicker.value=saved;
+} catch {}
+colourPicker.onchange=()=>{
+  try {localStorage.setItem('strokers-cylinder-colour',colourPicker.value);} catch {}
+};
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let sceneFrame, roundEffect, lastEffect;
 let doorWatch=null;
@@ -101,7 +109,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden) released()
 for(const name of ['keydown','keyup']) window.addEventListener(name,event=>{
   const key=event.key.toLowerCase();
   if(!['q','a','arrowup','arrowdown'].includes(key))return;
-  if(name==='keydown' && (event.target.closest('input,textarea')||event.ctrlKey||event.metaKey||event.altKey))return;
+  if(name==='keydown' && (event.target.closest('input,textarea,select')||event.ctrlKey||event.metaKey||event.altKey))return;
   if(key.startsWith('arrow'))event.preventDefault();
   if(event.repeat)return;
   if(name==='keydown') held.add(key); else held.delete(key);
@@ -811,10 +819,11 @@ function render(now) {
   bars.forEach((bar,i)=>bar.classList.toggle('filled',i<p.stage));
   const roundKey=room?.match ? room.code+':'+room.match.start : soloFrom;
   const expired=coaching?0:clockMarks(elapsed,duration*1000);
-  const key=[roundKey,p.position,p.stage,p.warning,p.exertion>=15,expired,hideClock,hideProgress].join(':');
+  const cylinderColour=p.warning?CYLINDER_COLOURS.original:CYLINDER_COLOURS[colourPicker.value];
+  const key=[roundKey,p.position,p.stage,p.warning,p.exertion>=15,expired,hideClock,hideProgress,cylinderColour].join(':');
   if(display&&key!==painted){
     sceneFrame=display({...p,expired,hideClock,hideProgress},roundKey);
-    ctx.putImageData(new ImageData(rgba(sceneFrame),WIDTH,HEIGHT),0,0);
+    ctx.putImageData(new ImageData(rgba(sceneFrame,cylinderColour),WIDTH,HEIGHT),0,0);
     painted=key;
   }
   if(!coaching&&spuffRound!==roundKey&&isLastSecondWin(p,duration*1000,soloTick,room)){
