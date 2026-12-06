@@ -22,7 +22,10 @@
     </div>
     <div id="progress-panel" class="progress"><h2>PROGRESS <span id="stage">0/8</span></h2><div id="segments" aria-hidden="true"></div><p id="warning">Ready</p></div>
   </div>
-  <div class="play-status" id="status" role="status">Start a solo round or invite a friend.</div>
+  <div class="play-feedback">
+    <div class="play-status" id="status" role="status">Start a solo round or invite a friend.</div>
+    <div id="spuff-overlay" aria-hidden="true"><img id="spuff-cameo" src="/spuff.png" alt="" hidden></div>
+  </div>
   <div id="door-guide" class="practice-guide" hidden>
     <p id="door-cue" aria-live="polite"></p>
     <label for="door-distance">Footsteps approaching</label>
@@ -39,6 +42,7 @@
     <button id="solo" type="button">Classic solo</button>
     <button id="door-solo" class="secondary" type="button">Mum’s Coming!</button>
     <button id="guided" class="secondary" type="button">Guided practice</button>
+    <button id="spuff" class="secondary" type="button">Spuff</button>
   </div>
 </section>
 <aside>
