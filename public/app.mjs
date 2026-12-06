@@ -204,13 +204,14 @@ el('door-solo').onclick=()=>startSolo('door');
 let cameoAnimation, activeVoice, spuffRound;
 const spuffVoice=new Audio('/spuff.mp3');
 
-function playCameo(cameo, voice, aside='translate(100%, 45%)') {
+function playCameo(cameo, voice) {
   if(cameoAnimation){
     cameoAnimation.effect.target.hidden=true;
     cameoAnimation.cancel();
   }
   activeVoice?.pause();
   cameo.hidden=false;
+  const aside='translate(100%, 45%)';
   const visible='translate(0, 0)';
   const keyframes=reducedMotion.matches
     ? [{transform:visible},{transform:visible}]
@@ -239,7 +240,7 @@ if(kingyButton){
   kingyButton.onclick=()=>{
     const {text,voice}=lines[Math.floor(Math.random()*lines.length)];
     el('kingy-phrase').textContent=text;
-    playCameo(el('kingy-cameo'),voice,'translateY(100%)');
+    playCameo(el('kingy-cameo'),voice);
   };
 }
 
