@@ -214,6 +214,8 @@ function playSpuff(){
   }
 }
 
+el('spuff')?.addEventListener('click',playSpuff);
+
 async function resumeSound() {
   sound??=new AudioContext();
   if(sound.state!=='running') await sound.resume();

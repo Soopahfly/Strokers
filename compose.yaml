@@ -6,6 +6,7 @@ services:
     ports:
       - "${STROKES_BIND_ADDRESS:-0.0.0.0}:${STROKES_PORT:-8085}:3000"
     environment:
+      STROKES_COMPOSE_PROJECT: "${COMPOSE_PROJECT_NAME}"
       STROKES_DB: /data/rooms.sqlite
       PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-}"
     volumes:
