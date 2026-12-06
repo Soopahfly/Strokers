@@ -37,7 +37,7 @@ createServer(async(req,res)=>{
     const origin = publicOrigin ?? 'http://'+req.headers.host;
     const request=new Request(new URL(req.url,origin),{method:req.method,headers:req.headers,
       ...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{})});
-    const result=await worker.fetch(request,{DB, spuffTestButton:process.env.STROKES_COMPOSE_PROJECT==='strokers-room-test'});
+    const result=await worker.fetch(request,{DB, devTestControls:process.env.STROKES_COMPOSE_PROJECT==='strokers-room-test'});
     res.writeHead(result.status,Object.fromEntries(result.headers));
     if(result.body) Readable.fromWeb(result.body).pipe(res);else res.end();
   }catch(error){

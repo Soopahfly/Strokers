@@ -9,8 +9,13 @@ main{width:min(1120px,100% - 48px);margin:0 auto;padding:32px 0}header,footer,.s
 #lobby label{display:block;color:var(--soft);margin-bottom:5px}#lobby label span{color:var(--soft);font-size:.85em}#lobby input:not([type=checkbox]){width:100%;background:#090e11;color:var(--text);border-color:var(--line);margin-bottom:10px}#lobby .room-access{display:flex;align-items:center;gap:8px;margin:3px 0 10px;cursor:pointer}#protect-room{min-height:0;accent-color:var(--cyan);margin:0;width:18px;height:18px}.player strong{min-width:0;overflow-wrap:anywhere}.player span{flex-shrink:0}
 .playfield{position:relative;min-width:0}
 .play-feedback{position:relative}
-#spuff-overlay{position:absolute;top:0;right:0;width:72px;height:52px;contain:strict;overflow:hidden;pointer-events:none}
+#spuff-overlay,#kingy-overlay{position:absolute;top:0;right:0;width:72px;height:52px;contain:strict;overflow:hidden;pointer-events:none}
 #spuff-cameo{position:absolute;right:0;bottom:0;max-width:72px;max-height:52px;width:auto;height:auto;image-rendering:pixelated}
+#kingy-overlay{width:136px}
+.play-feedback:has(#kingy-overlay) .play-status{padding-right:140px}
+#kingy-cameo{position:absolute;inset:0;display:flex;justify-content:flex-end;align-items:center;gap:4px}
+#kingy-cameo img{height:52px;width:auto;image-rendering:pixelated}
+#kingy-phrase{background:var(--yellow);color:#121212;padding:3px 4px;font:700 .72rem var(--mono);text-align:center}
 .playfield #confetti{position:absolute;inset:0;pointer-events:none}
 .practice-guide{margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:7px}.practice-guide p{color:var(--yellow);margin:0 0 4px}.practice-guide label{font-size:.875rem;color:var(--soft)}.practice-guide meter{width:100%;height:15px;display:block}.key.suggested{border-color:var(--cyan)}
 #bottle{border-top:1px solid var(--line);padding:10px 0;min-height:56px}#bottle h2{font-size:1rem}#bottle p{margin:2px 0 0}.bottle-dial{width:44px;height:44px;display:grid;place-items:center;float:right;margin-left:7px;border:1px solid var(--line);border-radius:50%}.bottle-dial i{position:relative;width:25px;height:11px;background:var(--cyan);border-radius:4px 1px 1px 4px}.bottle-dial i::after{content:'';position:absolute;right:-3px;top:3px;width:5px;height:5px;background:var(--yellow)}.spinning .bottle-dial i{animation:bottle-spin .8s ease-out both}@keyframes bottle-spin{from{transform:rotate(0)}to{transform:rotate(810deg)}}@media(prefers-reduced-motion:reduce){.spinning .bottle-dial i{animation:none}}

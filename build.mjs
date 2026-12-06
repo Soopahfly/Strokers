@@ -11,6 +11,9 @@ for(const [path,type] of [
   ['public/index.html','text/html; charset=utf-8'],
   ['public/spuff.png','image/png'],
   ['public/spuff.mp3','audio/mpeg'],
+  ['public/kingy-cameo.png','image/png'],
+  ['public/kingy-wank.mp3','audio/mpeg'],
+  ['public/kingy-get-in-the-sea.mp3','audio/mpeg'],
   ['public/style.css','text/css; charset=utf-8'],
   ['public/app.mjs','text/javascript; charset=utf-8'],
   ['public/door-watch.mjs','text/javascript; charset=utf-8'],
@@ -54,10 +57,13 @@ export default { async fetch(request, env) {
   }
   if (!['GET','HEAD'].includes(request.method)) return new Response('Method not allowed',{status:405});
   const asset = Object.hasOwn(files,path) && files[path];
-  if (!asset) return new Response('Not found',{status:404});
+  if (!asset || path.startsWith('/kingy-') && !env?.devTestControls) return new Response('Not found',{status:404});
   const body = asset.binary ? Uint8Array.from(atob(asset.body), v => v.charCodeAt(0))
-    : path==='/' ? asset.body.replace('<!-- SPUFF_TEST_BUTTON -->',env?.spuffTestButton
-      ? '<button id="spuff" class="secondary" type="button">Spuff</button>' : '')
+    : path==='/' ? asset.body
+      .replace('<!-- CAMEO_TEST_BUTTONS -->',env?.devTestControls
+        ? '<button id="spuff" class="secondary" type="button">Spuff</button><button id="kingy" class="secondary" type="button">Kingy</button>' : '')
+      .replace('<!-- KINGY_CAMEO -->',env?.devTestControls
+        ? '<div id="kingy-overlay" aria-hidden="true"><div id="kingy-cameo" hidden><span id="kingy-phrase"></span><img src="/kingy-cameo.png" alt=""></div></div>' : '')
     : asset.body;
   return new Response(request.method==='HEAD'?null:body,{headers:{
     'Content-Type':asset.type,
